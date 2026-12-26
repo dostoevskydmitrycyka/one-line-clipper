@@ -1,0 +1,321 @@
+{
+  "version": 1,
+  "headless": true,
+  "browser_channel": "chrome",
+  "max_retries_per_upload": 2,
+  "retry_backoff_seconds": 6,
+  "niches": {
+    "vbhaiya": {
+      "id": "vbhaiya",
+      "name": "Vbhaiya",
+      "enabled": true,
+      "video_folder": "/Users/hariomsingh/Desktop/onelineclips/vbhaiya clips",
+      "default_description": "Subscribe for more daily Shorts.",
+      "sort_order": "alphabetical",
+      "max_clips_per_run": 5,
+      "delay_between_platforms_sec": 4.0,
+      "delay_between_clips_sec": 8.0,
+      "platforms": {
+        "youtube": {
+          "enabled": true,
+          "mode": "existing",
+          "channel_id": "channel_1"
+        },
+        "meta": {
+          "enabled": true,
+          "mode": "existing",
+          "meta_account_id": "ig_inner_light",
+          "post_to": "both"
+        },
+        "telegram": {
+          "enabled": false,
+          "mode": "api",
+          "bot_token": "",
+          "chat_id": ""
+        },
+        "bluesky": {
+          "enabled": false,
+          "mode": "api",
+          "handle": "",
+          "app_password": ""
+        },
+        "threads": {
+          "enabled": false,
+          "mode": "api",
+          "profile_dir": "/Users/hariomsingh/Desktop/onelineclips/costome thumbnial/yt-studio-bot/profiles/multi/vbhaiya/threads",
+          "user_id": "",
+          "access_token": "",
+          "public_video_base_url": ""
+        },
+        "dailymotion": {
+          "enabled": false,
+          "mode": "api",
+          "access_token": "",
+          "channel_slug": "",
+          "private": false
+        },
+        "linkedin": {
+          "enabled": false,
+          "mode": "api",
+          "profile_dir": "/Users/hariomsingh/Desktop/onelineclips/costome thumbnial/yt-studio-bot/profiles/multi/vbhaiya/linkedin",
+          "access_token": "",
+          "author_urn": ""
+        },
+        "pinterest": {
+          "enabled": false,
+          "mode": "api",
+          "profile_dir": "/Users/hariomsingh/Desktop/onelineclips/costome thumbnial/yt-studio-bot/profiles/multi/vbhaiya/pinterest",
+          "access_token": "",
+          "board_id": ""
+        },
+        "tiktok": {
+          "enabled": false,
+          "mode": "relay",
+          "relay_url": "",
+          "relay_secret": "",
+          "tiktok_access_token": "",
+          "privacy_level": "PUBLIC_TO_EVERYONE"
+        },
+        "x": {
+          "enabled": false,
+          "mode": "browser",
+          "profile_dir": "/Users/hariomsingh/Desktop/onelineclips/costome thumbnial/yt-studio-bot/profiles/multi/vbhaiya/x"
+        },
+        "moj": {
+          "enabled": false,
+          "mode": "browser",
+          "profile_dir": "/Users/hariomsingh/Desktop/onelineclips/costome thumbnial/yt-studio-bot/profiles/multi/vbhaiya/moj"
+        },
+        "sharechat": {
+          "enabled": false,
+          "mode": "browser",
+          "profile_dir": "/Users/hariomsingh/Desktop/onelineclips/costome thumbnial/yt-studio-bot/profiles/multi/vbhaiya/sharechat"
+        },
+        "josh": {
+          "enabled": false,
+          "mode": "browser",
+          "profile_dir": "/Users/hariomsingh/Desktop/onelineclips/costome thumbnial/yt-studio-bot/profiles/multi/vbhaiya/josh"
+        },
+        "rumble": {
+          "enabled": false,
+          "mode": "browser",
+          "profile_dir": "/Users/hariomsingh/Desktop/onelineclips/costome thumbnial/yt-studio-bot/profiles/multi/vbhaiya/rumble"
+        },
+        "whatsapp": {
+          "enabled": false,
+          "mode": "browser",
+          "profile_dir": "/Users/hariomsingh/Desktop/onelineclips/costome thumbnial/yt-studio-bot/profiles/multi/vbhaiya/whatsapp",
+          "channel_name": ""
+        }
+      }
+    },
+    "gta": {
+      "id": "gta",
+      "name": "Gta",
+      "enabled": true,
+      "video_folder": "/Users/hariomsingh/Desktop/onelineclips/gaming clips",
+      "default_description": "Subscribe for more daily Shorts.",
+      "sort_order": "oldest_first",
+      "max_clips_per_run": 5,
+      "delay_between_platforms_sec": 4.0,
+      "delay_between_clips_sec": 8.0,
+      "platforms": {
+        "youtube": {
+          "enabled": true,
+          "mode": "existing",
+          "channel_id": "channel_2"
+        },
+        "meta": {
+          "enabled": true,
+          "mode": "existing",
+          "meta_account_id": "ig_1",
+          "post_to": "both"
+        },
+        "telegram": {
+          "enabled": false,
+          "mode": "api",
+          "bot_token": "",
+          "chat_id": ""
+        },
+        "bluesky": {
+          "enabled": false,
+          "mode": "api",
+          "handle": "",
+          "app_password": ""
+        },
+        "threads": {
+          "enabled": false,
+          "mode": "api",
+          "profile_dir": "/Users/hariomsingh/Desktop/onelineclips/costome thumbnial/yt-studio-bot/profiles/multi/gta/threads",
+          "user_id": "",
+          "access_token": "",
+          "public_video_base_url": ""
+        },
+        "dailymotion": {
+          "enabled": false,
+          "mode": "api",
+          "access_token": "",
+          "channel_slug": "",
+          "private": false
+        },
+        "linkedin": {
+          "enabled": false,
+          "mode": "api",
+          "profile_dir": "/Users/hariomsingh/Desktop/onelineclips/costome thumbnial/yt-studio-bot/profiles/multi/gta/linkedin",
+          "access_token": "",
+          "author_urn": ""
+        },
+        "pinterest": {
+          "enabled": false,
+          "mode": "api",
+          "profile_dir": "/Users/hariomsingh/Desktop/onelineclips/costome thumbnial/yt-studio-bot/profiles/multi/gta/pinterest",
+          "access_token": "",
+          "board_id": ""
+        },
+        "tiktok": {
+          "enabled": false,
+          "mode": "relay",
+          "relay_url": "",
+          "relay_secret": "",
+          "tiktok_access_token": "",
+          "privacy_level": "PUBLIC_TO_EVERYONE"
+        },
+        "x": {
+          "enabled": false,
+          "mode": "browser",
+          "profile_dir": "/Users/hariomsingh/Desktop/onelineclips/costome thumbnial/yt-studio-bot/profiles/multi/gta/x"
+        },
+        "moj": {
+          "enabled": false,
+          "mode": "browser",
+          "profile_dir": "/Users/hariomsingh/Desktop/onelineclips/costome thumbnial/yt-studio-bot/profiles/multi/gta/moj"
+        },
+        "sharechat": {
+          "enabled": false,
+          "mode": "browser",
+          "profile_dir": "/Users/hariomsingh/Desktop/onelineclips/costome thumbnial/yt-studio-bot/profiles/multi/gta/sharechat"
+        },
+        "josh": {
+          "enabled": false,
+          "mode": "browser",
+          "profile_dir": "/Users/hariomsingh/Desktop/onelineclips/costome thumbnial/yt-studio-bot/profiles/multi/gta/josh"
+        },
+        "rumble": {
+          "enabled": false,
+          "mode": "browser",
+          "profile_dir": "/Users/hariomsingh/Desktop/onelineclips/costome thumbnial/yt-studio-bot/profiles/multi/gta/rumble"
+        },
+        "whatsapp": {
+          "enabled": false,
+          "mode": "browser",
+          "profile_dir": "/Users/hariomsingh/Desktop/onelineclips/costome thumbnial/yt-studio-bot/profiles/multi/gta/whatsapp",
+          "channel_name": ""
+        }
+      }
+    },
+    "podcast": {
+      "id": "podcast",
+      "name": "Podcast",
+      "enabled": true,
+      "video_folder": "/Users/hariomsingh/Desktop/onelineclips/fin clips",
+      "default_description": "Subscribe for more daily Shorts.",
+      "sort_order": "oldest_first",
+      "max_clips_per_run": 5,
+      "delay_between_platforms_sec": 4.0,
+      "delay_between_clips_sec": 8.0,
+      "platforms": {
+        "youtube": {
+          "enabled": true,
+          "mode": "existing",
+          "channel_id": "channel_3"
+        },
+        "meta": {
+          "enabled": true,
+          "mode": "existing",
+          "meta_account_id": "clips",
+          "post_to": "both"
+        },
+        "telegram": {
+          "enabled": false,
+          "mode": "api",
+          "bot_token": "",
+          "chat_id": ""
+        },
+        "bluesky": {
+          "enabled": false,
+          "mode": "api",
+          "handle": "",
+          "app_password": ""
+        },
+        "threads": {
+          "enabled": false,
+          "mode": "api",
+          "profile_dir": "/Users/hariomsingh/Desktop/onelineclips/costome thumbnial/yt-studio-bot/profiles/multi/podcast/threads",
+          "user_id": "",
+          "access_token": "",
+          "public_video_base_url": ""
+        },
+        "dailymotion": {
+          "enabled": false,
+          "mode": "api",
+          "access_token": "",
+          "channel_slug": "",
+          "private": false
+        },
+        "linkedin": {
+          "enabled": false,
+          "mode": "api",
+          "profile_dir": "/Users/hariomsingh/Desktop/onelineclips/costome thumbnial/yt-studio-bot/profiles/multi/podcast/linkedin",
+          "access_token": "",
+          "author_urn": ""
+        },
+        "pinterest": {
+          "enabled": false,
+          "mode": "api",
+          "profile_dir": "/Users/hariomsingh/Desktop/onelineclips/costome thumbnial/yt-studio-bot/profiles/multi/podcast/pinterest",
+          "access_token": "",
+          "board_id": ""
+        },
+        "tiktok": {
+          "enabled": false,
+          "mode": "relay",
+          "relay_url": "",
+          "relay_secret": "",
+          "tiktok_access_token": "",
+          "privacy_level": "PUBLIC_TO_EVERYONE"
+        },
+        "x": {
+          "enabled": false,
+          "mode": "browser",
+          "profile_dir": "/Users/hariomsingh/Desktop/onelineclips/costome thumbnial/yt-studio-bot/profiles/multi/podcast/x"
+        },
+        "moj": {
+          "enabled": false,
+          "mode": "browser",
+          "profile_dir": "/Users/hariomsingh/Desktop/onelineclips/costome thumbnial/yt-studio-bot/profiles/multi/podcast/moj"
+        },
+        "sharechat": {
+          "enabled": false,
+          "mode": "browser",
+          "profile_dir": "/Users/hariomsingh/Desktop/onelineclips/costome thumbnial/yt-studio-bot/profiles/multi/podcast/sharechat"
+        },
+        "josh": {
+          "enabled": false,
+          "mode": "browser",
+          "profile_dir": "/Users/hariomsingh/Desktop/onelineclips/costome thumbnial/yt-studio-bot/profiles/multi/podcast/josh"
+        },
+        "rumble": {
+          "enabled": false,
+          "mode": "browser",
+          "profile_dir": "/Users/hariomsingh/Desktop/onelineclips/costome thumbnial/yt-studio-bot/profiles/multi/podcast/rumble"
+        },
+        "whatsapp": {
+          "enabled": false,
+          "mode": "browser",
+          "profile_dir": "/Users/hariomsingh/Desktop/onelineclips/costome thumbnial/yt-studio-bot/profiles/multi/podcast/whatsapp",
+          "channel_name": ""
+        }
+      }
+    }
+  }
+}

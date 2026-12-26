@@ -1,0 +1,1222 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>AutoHub — 50-Niche Multi-Platform Hub</title>
+  <style>
+    :root {
+      --bg: #0b0d12;
+      --bg-elev: #11151d;
+      --panel: #151923;
+      --panel-2: #1c2230;
+      --panel-3: #232a3b;
+      --border: #2a3142;
+      --border-strong: #39435a;
+      --text: #eef1f7;
+      --muted: #939db0;
+      --dim: #646f84;
+      --accent: #6c8cff;
+      --accent-glow: rgba(108, 140, 255, 0.2);
+      --ok: #34d399;
+      --ok-bg: rgba(52, 211, 153, 0.13);
+      --err: #fb7185;
+      --err-bg: rgba(251, 113, 133, 0.13);
+      --warn: #fbbf24;
+      --warn-bg: rgba(251, 191, 36, 0.13);
+      --info: #38bdf8;
+      --info-bg: rgba(56, 189, 248, 0.13);
+      --radius: 11px;
+    }
+    * { box-sizing: border-box; }
+    html, body { height: 100%; }
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, sans-serif;
+      background: radial-gradient(circle at top right, rgba(108,140,255,0.08), transparent 40%), var(--bg);
+      color: var(--text);
+      font-size: 13px;
+      line-height: 1.45;
+    }
+    .shell { max-width: 1520px; margin: 0 auto; padding: 16px 20px 40px; }
+
+    /* Header */
+    .topbar {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 14px;
+      flex-wrap: wrap;
+      margin-bottom: 14px;
+      padding-bottom: 14px;
+      border-bottom: 1px solid var(--border);
+    }
+    .brand { display: flex; align-items: center; gap: 12px; }
+    .brand-mark {
+      width: 38px; height: 38px; border-radius: 10px;
+      background: linear-gradient(135deg, #6c8cff, #4f46e5);
+      display: grid; place-items: center; font-weight: 800; font-size: 14px; letter-spacing: -0.02em;
+      box-shadow: 0 6px 20px rgba(108,140,255,.32);
+    }
+    h1 { margin: 0; font-size: 18px; letter-spacing: -0.015em; }
+    .subtitle { font-size: 12px; color: var(--muted); display: flex; align-items: center; gap: 8px; }
+    .pulse-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--dim); display: inline-block; }
+    .pulse-dot.running { background: var(--ok); box-shadow: 0 0 0 4px rgba(52,211,153,.2); animation: pulse 1.4s infinite; }
+    @keyframes pulse { 50% { opacity: .4; } }
+
+    .actions { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+
+    /* Buttons */
+    button, a.btn {
+      background: var(--panel-2);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 7px 12px;
+      font-size: 12.5px;
+      font-weight: 500;
+      cursor: pointer;
+      text-decoration: none;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      transition: background .15s, border-color .15s, transform .05s;
+      font-family: inherit;
+    }
+    button:hover, a.btn:hover { background: var(--panel-3); border-color: var(--border-strong); }
+    button:active { transform: translateY(1px); }
+    button:disabled { opacity: .45; cursor: not-allowed; }
+    button.primary { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 600; }
+    button.primary:hover { background: #5a7bff; }
+    button.success { background: var(--ok-bg); border-color: rgba(52,211,153,.4); color: var(--ok); }
+    button.warn { background: var(--warn-bg); border-color: rgba(251,191,36,.4); color: var(--warn); }
+    button.danger { background: var(--err-bg); border-color: rgba(251,113,133,.4); color: var(--err); }
+    button.ghost { background: transparent; border-color: transparent; color: var(--muted); }
+    button.ghost:hover { background: var(--panel-2); color: var(--text); }
+    button.xs { padding: 4px 8px; font-size: 11px; border-radius: 6px; }
+    button.sm { padding: 5px 10px; font-size: 12px; }
+
+    /* Progress banner */
+    .progress-bar-wrap {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 12px 14px;
+      margin-bottom: 14px;
+      display: none;
+    }
+    .progress-bar-wrap.show { display: block; }
+    .progress-bar-wrap.running { border-color: rgba(52,211,153,.45); }
+    .progress-top { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 8px; }
+    .track { height: 7px; background: var(--bg); border-radius: 999px; overflow: hidden; border: 1px solid var(--border); }
+    .fill { height: 100%; background: linear-gradient(90deg, var(--accent), var(--ok)); transition: width .35s ease; }
+
+    /* KPI row */
+    .kpis {
+      display: grid;
+      grid-template-columns: repeat(5, minmax(0, 1fr));
+      gap: 10px;
+      margin-bottom: 14px;
+    }
+    @media (max-width: 980px) { .kpis { grid-template-columns: repeat(2, 1fr); } }
+    .kpi {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 12px 14px;
+    }
+    .kpi-label { font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: .05em; }
+    .kpi-val { font-size: 22px; font-weight: 700; margin-top: 2px; font-variant-numeric: tabular-nums; }
+    .kpi-sub { font-size: 11px; color: var(--dim); margin-top: 2px; }
+
+    /* Primary Tabs */
+    .tabs {
+      display: flex;
+      gap: 4px;
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 4px;
+      margin-bottom: 14px;
+      width: fit-content;
+      flex-wrap: wrap;
+    }
+    .tab-btn {
+      background: transparent;
+      border: none;
+      color: var(--muted);
+      padding: 7px 14px;
+      border-radius: 7px;
+      font-weight: 600;
+      font-size: 12.5px;
+    }
+    .tab-btn:hover { background: var(--panel-2); color: var(--text); }
+    .tab-btn.active { background: var(--accent); color: #fff; }
+    .tab-pane { display: none; }
+    .tab-pane.active { display: block; }
+
+    /* Cards & Layout */
+    .card {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 14px;
+    }
+    .split {
+      display: grid;
+      grid-template-columns: 310px 1fr;
+      gap: 14px;
+      align-items: start;
+    }
+    @media (max-width: 1020px) { .split { grid-template-columns: 1fr; } }
+
+    /* Sidebar */
+    .sidebar { position: sticky; top: 14px; }
+    .search-box { position: relative; margin: 10px 0 8px; }
+    .chips { display: flex; gap: 5px; flex-wrap: wrap; margin-bottom: 10px; }
+    .chip {
+      padding: 3px 8px;
+      font-size: 11px;
+      border-radius: 999px;
+      border: 1px solid var(--border);
+      background: var(--bg-elev);
+      color: var(--muted);
+      cursor: pointer;
+    }
+    .chip.active { background: var(--accent-glow); border-color: var(--accent); color: var(--accent); font-weight: 600; }
+
+    .niche-list { max-height: 64vh; overflow-y: auto; display: flex; flex-direction: column; gap: 6px; padding-right: 2px; }
+    .niche-item {
+      padding: 10px 11px;
+      border-radius: 9px;
+      border: 1px solid var(--border);
+      background: var(--bg-elev);
+      cursor: pointer;
+      transition: border-color .12s, background .12s;
+    }
+    .niche-item:hover { background: var(--panel-2); border-color: var(--border-strong); }
+    .niche-item.active { background: var(--panel-2); border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent) inset; }
+    .niche-item.disabled { opacity: .55; }
+    .niche-head { display: flex; justify-content: space-between; align-items: center; gap: 6px; font-weight: 600; }
+    .niche-sub { font-size: 11px; color: var(--muted); margin-top: 5px; display: flex; gap: 5px; flex-wrap: wrap; align-items: center; }
+
+    /* Badges */
+    .badge {
+      display: inline-flex; align-items: center; gap: 4px;
+      font-size: 10.5px; font-weight: 600; padding: 2px 6px;
+      border-radius: 999px; background: var(--panel-3); color: var(--muted);
+      letter-spacing: .01em;
+    }
+    .badge.ok { background: var(--ok-bg); color: var(--ok); }
+    .badge.err { background: var(--err-bg); color: var(--err); }
+    .badge.warn { background: var(--warn-bg); color: var(--warn); }
+    .badge.info { background: var(--info-bg); color: var(--info); }
+    .badge.accent { background: var(--accent-glow); color: var(--accent); }
+
+    /* Inputs */
+    label { display: block; font-size: 11.5px; color: var(--muted); margin: 8px 0 4px; font-weight: 500; }
+    input, select, textarea {
+      width: 100%;
+      background: var(--bg);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 7px;
+      padding: 7px 9px;
+      font-size: 12.5px;
+      font-family: inherit;
+      outline: none;
+    }
+    input:focus, select:focus, textarea:focus { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent-glow); }
+    .input-row { display: flex; gap: 6px; align-items: center; }
+    .input-row > input { flex: 1; }
+    .grid-2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+    .grid-4 { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; }
+    @media (max-width: 780px) { .grid-2, .grid-4 { grid-template-columns: 1fr; } }
+
+    /* Switch */
+    .switch { position: relative; display: inline-flex; align-items: center; gap: 7px; cursor: pointer; user-select: none; margin: 0; }
+    .switch input { position: absolute; opacity: 0; width: 0; height: 0; }
+    .slider {
+      width: 32px; height: 18px; border-radius: 999px;
+      background: var(--panel-3); border: 1px solid var(--border-strong);
+      position: relative; transition: background .15s; flex-shrink: 0;
+    }
+    .slider::after {
+      content: ""; position: absolute; width: 12px; height: 12px; border-radius: 50%;
+      background: var(--muted); top: 2px; left: 2px; transition: transform .15s, background .15s;
+    }
+    .switch input:checked + .slider { background: var(--accent); border-color: var(--accent); }
+    .switch input:checked + .slider::after { transform: translateX(14px); background: #fff; }
+
+    /* Platform Cards */
+    .plat-toolbar {
+      display: flex; justify-content: space-between; align-items: center; gap: 10px;
+      flex-wrap: wrap; margin: 16px 0 10px; padding-top: 14px; border-top: 1px solid var(--border);
+    }
+    .plat-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(295px, 1fr)); gap: 10px; }
+    .plat-card {
+      background: var(--bg-elev);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 12px;
+      display: flex;
+      flex-direction: column;
+      transition: border-color .15s;
+    }
+    .plat-card.enabled { border-color: rgba(108,140,255,.5); background: #161c29; }
+    .plat-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+    .plat-note { font-size: 11px; color: var(--dim); margin: 6px 0 4px; }
+    .plat-stats { display: flex; gap: 6px; margin-bottom: 4px; }
+    .plat-foot { display: flex; gap: 6px; margin-top: 10px; flex-wrap: wrap; }
+
+    /* Matrix Table */
+    .matrix-wrap { overflow: auto; max-height: 70vh; border: 1px solid var(--border); border-radius: 10px; }
+    table.matrix { border-collapse: separate; border-spacing: 0; width: 100%; font-size: 11.5px; }
+    table.matrix th, table.matrix td {
+      border-bottom: 1px solid var(--border);
+      border-right: 1px solid var(--border);
+      padding: 7px 6px;
+      text-align: center;
+      white-space: nowrap;
+    }
+    table.matrix thead th {
+      position: sticky; top: 0; z-index: 2;
+      background: var(--panel-2); color: var(--muted); font-weight: 600;
+    }
+    table.matrix th.sticky-col, table.matrix td.sticky-col {
+      position: sticky; left: 0; z-index: 1;
+      background: var(--panel); text-align: left; padding-left: 10px; min-width: 170px;
+    }
+    table.matrix thead th.sticky-col { z-index: 3; background: var(--panel-2); }
+    .cell-btn {
+      width: 100%; min-width: 44px; padding: 5px 4px; border-radius: 6px;
+      justify-content: center; font-size: 10.5px; font-weight: 700;
+      border: 1px solid transparent; background: rgba(255,255,255,.02); color: var(--dim);
+    }
+    .cell-btn.on { background: var(--accent-glow); border-color: rgba(108,140,255,.45); color: var(--accent); }
+    .cell-btn.ok { background: var(--ok-bg); border-color: rgba(52,211,153,.4); color: var(--ok); }
+    .cell-btn.err { background: var(--err-bg); border-color: rgba(251,113,133,.5); color: var(--err); }
+
+    /* Errors table & Logs */
+    table.err-table { width: 100%; border-collapse: collapse; font-size: 12px; }
+    table.err-table th, table.err-table td {
+      padding: 9px 10px; text-align: left; border-bottom: 1px solid var(--border); vertical-align: top;
+    }
+    table.err-table th { color: var(--muted); font-size: 11px; text-transform: uppercase; letter-spacing: .04em; background: var(--bg-elev); }
+    pre.log-box {
+      background: #080a0e; border: 1px solid var(--border); border-radius: 9px;
+      padding: 12px; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 11.5px;
+      color: #c8d2e5; max-height: 360px; overflow: auto; white-space: pre-wrap; margin: 0;
+    }
+
+    /* Modal */
+    .modal-backdrop {
+      position: fixed; inset: 0; background: rgba(0,0,0,.62); backdrop-filter: blur(3px);
+      display: none; align-items: center; justify-content: center; z-index: 100; padding: 16px;
+    }
+    .modal-backdrop.open { display: flex; }
+    .modal {
+      width: 100%; max-width: 560px; max-height: 90vh; overflow-y: auto;
+      background: var(--panel); border: 1px solid var(--border-strong); border-radius: 14px; padding: 18px;
+      box-shadow: 0 24px 64px rgba(0,0,0,.55);
+    }
+    .modal-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; }
+    .modal-head h3 { margin: 0; font-size: 16px; }
+    .cb-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 6px; margin-top: 6px; }
+    .cb-item { display: flex; align-items: center; gap: 7px; font-size: 12px; background: var(--bg-elev); padding: 6px 8px; border-radius: 7px; border: 1px solid var(--border); cursor: pointer; }
+    .cb-item input { width: auto; }
+
+    /* Toast */
+    .toast-wrap { position: fixed; bottom: 18px; right: 18px; display: flex; flex-direction: column; gap: 8px; z-index: 200; }
+    .toast {
+      background: var(--panel-2); border: 1px solid var(--border-strong); border-left: 3px solid var(--accent);
+      padding: 10px 14px; border-radius: 8px; font-size: 12.5px; box-shadow: 0 10px 30px rgba(0,0,0,.45);
+      max-width: 380px;
+    }
+    .toast.ok { border-left-color: var(--ok); }
+    .toast.err { border-left-color: var(--err); }
+    .dirty-indicator { color: var(--warn); font-size: 11.5px; font-weight: 600; display: none; }
+    .dirty-indicator.show { display: inline-flex; align-items: center; gap: 4px; }
+    .empty-state { padding: 36px 20px; text-align: center; color: var(--muted); }
+  </style>
+</head>
+<body>
+<div class="shell">
+  <!-- Header -->
+  <header class="topbar">
+    <div class="brand">
+      <div class="brand-mark">50×</div>
+      <div>
+        <h1>Multi-Platform Niche Hub</h1>
+        <div class="subtitle">
+          <span class="pulse-dot" id="pulseDot"></span>
+          <span id="statusLine">Idle · Ready to dispatch clips across 15 platforms</span>
+        </div>
+      </div>
+    </div>
+    <div class="actions">
+      <a class="btn" href="/">&larr; AutoHub</a>
+      <button onclick="openBulkModal()">+ Bulk 50 Niches</button>
+      <button onclick="runOrchestrator(true)">Dry Run All</button>
+      <button class="warn" onclick="runOrchestrator(false, true)">Retry Failed</button>
+      <button class="primary" onclick="runOrchestrator(false)">Run All Enabled</button>
+      <button class="danger" id="stopBtn" style="display:none" onclick="stopRun()">Stop Run</button>
+    </div>
+  </header>
+
+  <!-- Live Progress Banner -->
+  <div class="progress-bar-wrap" id="progressBanner">
+    <div class="progress-top">
+      <div id="progressText"><strong>Idle</strong></div>
+      <div id="progressCounts" style="display:flex;gap:8px;"></div>
+    </div>
+    <div class="track"><div class="fill" id="progressFill" style="width:0%"></div></div>
+  </div>
+
+  <!-- KPI Cards -->
+  <div class="kpis">
+    <div class="kpi"><div class="kpi-label">Niches</div><div class="kpi-val" id="kpiNiches">0</div><div class="kpi-sub">Up to 50+ supported</div></div>
+    <div class="kpi"><div class="kpi-label">Clips Waiting</div><div class="kpi-val" style="color:var(--info)" id="kpiClips">0</div><div class="kpi-sub">Across active folders</div></div>
+    <div class="kpi"><div class="kpi-label">Uploaded</div><div class="kpi-val" style="color:var(--ok)" id="kpiOk">0</div><div class="kpi-sub">Ledger total (deduped)</div></div>
+    <div class="kpi"><div class="kpi-label">Failed</div><div class="kpi-val" style="color:var(--err)" id="kpiErr">0</div><div class="kpi-sub">Click Errors tab to retry</div></div>
+    <div class="kpi"><div class="kpi-label">Missing Folders</div><div class="kpi-val" style="color:var(--warn)" id="kpiMissing">0</div><div class="kpi-sub">Needs valid clips path</div></div>
+  </div>
+
+  <!-- Tabs -->
+  <div class="tabs">
+    <button class="tab-btn active" data-tab="niches" onclick="switchTab('niches')">Niches & Editor</button>
+    <button class="tab-btn" data-tab="matrix" onclick="switchTab('matrix')">50×15 Matrix Grid</button>
+    <button class="tab-btn" data-tab="errors" onclick="switchTab('errors')">Errors & Live Logs <span class="badge err" id="errTabBadge" style="display:none;margin-left:4px;">0</span></button>
+    <button class="tab-btn" data-tab="settings" onclick="switchTab('settings')">Settings & Bulk Apply</button>
+  </div>
+
+  <!-- TAB 1: Niches & Editor -->
+  <section class="tab-pane active" id="tab-niches">
+    <div class="split">
+      <aside class="card sidebar">
+        <div style="display:flex;justify-content:space-between;align-items:center;">
+          <strong>Niches (<span id="filteredCount">0</span>)</strong>
+          <button class="xs primary" onclick="openNewNicheModal()">+ New</button>
+        </div>
+        <div class="search-box">
+          <input id="nicheSearch" placeholder="Search niches or folder..." oninput="renderNicheList()" />
+        </div>
+        <div class="chips" id="sidebarFilters">
+          <span class="chip active" data-f="all" onclick="setSidebarFilter('all')">All</span>
+          <span class="chip" data-f="enabled" onclick="setSidebarFilter('enabled')">Active</span>
+          <span class="chip" data-f="errors" onclick="setSidebarFilter('errors')">Errors</span>
+          <span class="chip" data-f="missing" onclick="setSidebarFilter('missing')">No Folder</span>
+        </div>
+        <div class="niche-list" id="nicheList"></div>
+      </aside>
+
+      <main class="card" id="editorPanel">
+        <div class="empty-state">Select a niche on the left, or click <strong>+ Bulk 50 Niches</strong> to scaffold all 50 slots.</div>
+      </main>
+    </div>
+  </section>
+
+  <!-- TAB 2: Matrix Grid -->
+  <section class="tab-pane" id="tab-matrix">
+    <div class="card">
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:10px;">
+        <div>
+          <strong>50×15 Platform Matrix</strong>
+          <div style="color:var(--muted);font-size:12px;">Click any cell to toggle that platform ON/OFF immediately. <span class="badge ok">OK</span> = uploaded, <span class="badge err">ERR</span> = has failures, <span class="badge accent">ON</span> = enabled, dim = off.</div>
+        </div>
+        <input id="matrixSearch" style="max-width:240px" placeholder="Filter niches..." oninput="renderMatrix()" />
+      </div>
+      <div class="matrix-wrap">
+        <table class="matrix" id="matrixTable"></table>
+      </div>
+    </div>
+  </section>
+
+  <!-- TAB 3: Errors & Logs -->
+  <section class="tab-pane" id="tab-errors">
+    <div class="card" style="margin-bottom:14px;">
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:10px;">
+        <div>
+          <strong>Failed Uploads Across All Niches</strong>
+          <div style="color:var(--muted);font-size:12px;">Retry individual niche/platform failures or dismiss old error entries.</div>
+        </div>
+        <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
+          <input id="errSearch" style="width:210px" placeholder="Filter niche/platform/error..." oninput="renderErrors()" />
+          <button class="warn sm" onclick="runOrchestrator(false, true)">Retry All Failed</button>
+          <button class="sm" onclick="loadErrorsAndLogs()">Refresh</button>
+        </div>
+      </div>
+      <div style="overflow:auto;max-height:360px;">
+        <table class="err-table">
+          <thead>
+            <tr>
+              <th>Niche</th><th>Platform</th><th>Clip</th><th>Error</th><th>Tries</th><th>Updated</th><th>Actions</th>
+            </tr>
+          </thead>
+          <tbody id="errTableBody"></tbody>
+        </table>
+      </div>
+    </div>
+
+    <div class="card">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
+        <strong>Live Console Log</strong>
+        <div style="display:flex;gap:8px;">
+          <button class="xs" onclick="copyLogs()">Copy</button>
+          <button class="xs" onclick="loadErrorsAndLogs()">Refresh Log</button>
+        </div>
+      </div>
+      <pre class="log-box" id="logBox">No run logs yet. Trigger a Dry Run or Run to see live output.</pre>
+    </div>
+  </section>
+
+  <!-- TAB 4: Settings & Bulk Apply -->
+  <section class="tab-pane" id="tab-settings">
+    <div class="grid-2">
+      <div class="card">
+        <h3 style="margin:0 0 6px;font-size:15px;">Global Runner Settings</h3>
+        <div style="color:var(--muted);font-size:12px;margin-bottom:10px;">Applies to all browser-automated and API uploads across your 50 niches.</div>
+        <label class="switch" style="margin:10px 0;">
+          <input type="checkbox" id="setHeadless" />
+          <span class="slider"></span>
+          <span>Run Playwright browsers in headless mode (hidden)</span>
+        </label>
+        <div class="grid-2">
+          <div>
+            <label>Browser Channel</label>
+            <select id="setBrowser">
+              <option value="chrome">chrome (installed Google Chrome)</option>
+              <option value="chromium">chromium (bundled Playwright)</option>
+              <option value="msedge">msedge</option>
+            </select>
+          </div>
+          <div>
+            <label>Max Retries Per Upload</label>
+            <input type="number" id="setRetries" min="0" max="10" />
+          </div>
+        </div>
+        <label>Retry Backoff Seconds</label>
+        <input type="number" id="setBackoff" min="1" max="120" />
+        <div style="margin-top:14px;">
+          <button class="primary" onclick="saveSettings()">Save Global Settings</button>
+        </div>
+      </div>
+
+      <div class="card">
+        <h3 style="margin:0 0 6px;font-size:15px;">Bulk Apply Platform Credentials / Settings</h3>
+        <div style="color:var(--muted);font-size:12px;margin-bottom:10px;">Fill a shared setting once (e.g. your US Vercel TikTok <code>relay_url</code> + <code>relay_secret</code>) and push it to all 50 niches in one click.</div>
+        <label>Platform</label>
+        <select id="bulkPlatform" onchange="renderBulkFields()"></select>
+        <div id="bulkFieldsContainer"></div>
+        <div style="display:flex;gap:14px;flex-wrap:wrap;margin:10px 0;">
+          <label class="switch">
+            <input type="checkbox" id="bulkOnlyEmpty" checked />
+            <span class="slider"></span>
+            <span>Only fill empty fields</span>
+          </label>
+          <label style="margin:0;display:flex;align-items:center;gap:6px;">
+            <span>Enable state:</span>
+            <select id="bulkEnableState" style="width:auto;">
+              <option value="">Leave unchanged</option>
+              <option value="true">Turn ON for all niches</option>
+              <option value="false">Turn OFF for all niches</option>
+            </select>
+          </label>
+        </div>
+        <button class="primary" onclick="submitBulkApply()">Apply to All Niches</button>
+      </div>
+    </div>
+  </section>
+</div>
+
+<!-- Bulk Scaffold Modal -->
+<div class="modal-backdrop" id="bulkModal">
+  <div class="modal">
+    <div class="modal-head">
+      <h3>Bulk Scaffold Niches</h3>
+      <button class="ghost xs" onclick="closeModal('bulkModal')">✕</button>
+    </div>
+    <p style="color:var(--muted);font-size:12px;margin:0 0 10px;">Creates missing niche slots without overwriting any existing niches or credentials.</p>
+    <div class="grid-2">
+      <div><label>Target Count</label><input type="number" id="bkCount" value="50" min="1" max="100" /></div>
+      <div><label>Name Prefix</label><input type="text" id="bkPrefix" value="Niche" /></div>
+    </div>
+    <label>Base Clips Folder (each niche gets <code>&lt;base&gt;/&lt;niche_id&gt;</code>, optional)</label>
+    <div class="input-row">
+      <input type="text" id="bkFolder" placeholder="/Users/.../clips_root" />
+      <button onclick="browseInto('bkFolder', 'Select Base Clips Folder')">Browse…</button>
+    </div>
+    <label>Platforms to Enable by Default</label>
+    <div class="cb-grid" id="bkPlatCbs"></div>
+    <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:16px;">
+      <button onclick="closeModal('bulkModal')">Cancel</button>
+      <button class="primary" onclick="submitBulkScaffold()">Create Slots</button>
+    </div>
+  </div>
+</div>
+
+<!-- New Niche Modal -->
+<div class="modal-backdrop" id="newNicheModal">
+  <div class="modal">
+    <div class="modal-head">
+      <h3>Create New Niche</h3>
+      <button class="ghost xs" onclick="closeModal('newNicheModal')">✕</button>
+    </div>
+    <label>Niche Name</label>
+    <input id="nnName" placeholder="e.g. Tech Clips" />
+    <label>Clips Folder</label>
+    <div class="input-row">
+      <input id="nnFolder" placeholder="/Users/.../tech_clips" />
+      <button onclick="browseInto('nnFolder', 'Select Clips Folder')">Browse…</button>
+    </div>
+    <label>Default Description / Hashtags</label>
+    <textarea id="nnDesc" rows="2" placeholder="Same caption/hashtags posted across enabled platforms"></textarea>
+    <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:16px;">
+      <button onclick="closeModal('newNicheModal')">Cancel</button>
+      <button class="primary" onclick="submitNewNiche()">Create Niche</button>
+    </div>
+  </div>
+</div>
+
+<div class="toast-wrap" id="toastWrap"></div>
+
+<script>
+  const SHORT_LABELS = {
+    youtube: 'YT', meta: 'IG+FB', telegram: 'TG', bluesky: 'Bsky', threads: 'Thr',
+    dailymotion: 'DM', linkedin: 'LI', pinterest: 'Pin', tiktok: 'TikTok', x: 'X',
+    moj: 'Moj', sharechat: 'SC', josh: 'Josh', rumble: 'Rmb', whatsapp: 'WA'
+  };
+
+  let SUMMARY = { platforms: [], niches: [], progress: {}, settings: {} };
+  let MATRIX = { niches: {} };
+  let ERRORS = [];
+  let SELECTED = null;
+  let ACTIVE_TAB = 'niches';
+  let SIDEBAR_FILTER = 'all';
+  let PLAT_FILTER = 'all';
+  let DIRTY = false;
+
+  function esc(v) {
+    return String(v ?? '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+  }
+
+  function toast(msg, kind='') {
+    const wrap = document.getElementById('toastWrap');
+    const el = document.createElement('div');
+    el.className = 'toast ' + kind;
+    el.textContent = msg;
+    wrap.appendChild(el);
+    setTimeout(() => { el.style.opacity = '0'; setTimeout(() => el.remove(), 250); }, 3400);
+  }
+
+  function markDirty(val=true) {
+    DIRTY = val;
+    const ind = document.getElementById('dirtyInd');
+    if (ind) ind.classList.toggle('show', val);
+  }
+
+  function switchTab(name) {
+    ACTIVE_TAB = name;
+    document.querySelectorAll('.tab-btn').forEach(b => b.classList.toggle('active', b.dataset.tab === name));
+    document.querySelectorAll('.tab-pane').forEach(p => p.classList.toggle('active', p.id === 'tab-' + name));
+    if (name === 'matrix') renderMatrix();
+    if (name === 'errors') loadErrorsAndLogs();
+    if (name === 'settings') populateSettings();
+  }
+
+  function openModal(id) { document.getElementById(id).classList.add('open'); }
+  function closeModal(id) { document.getElementById(id).classList.remove('open'); }
+
+  async function api(url, method='GET', body=null) {
+    const opts = { method, headers: {} };
+    if (body !== null) {
+      opts.headers['Content-Type'] = 'application/json';
+      opts.body = JSON.stringify(body);
+    }
+    const res = await fetch(url, opts);
+    return res.json();
+  }
+
+  async function refresh(skipEditorIfDirty=true) {
+    try {
+      const [s, m] = await Promise.all([api('/api/multi/summary'), api('/api/multi/matrix')]);
+      SUMMARY = s;
+      MATRIX = m;
+      renderHeaderAndKpis();
+      renderNicheList();
+      if (ACTIVE_TAB === 'matrix') renderMatrix();
+      if (ACTIVE_TAB === 'errors') loadErrorsAndLogs();
+
+      if (!SELECTED || !MATRIX.niches[SELECTED]) {
+        const first = (SUMMARY.niches || [])[0]?.id || Object.keys(MATRIX.niches || {})[0];
+        if (first) { SELECTED = first; renderNicheList(); renderEditor(first); }
+      } else if (!(skipEditorIfDirty && DIRTY)) {
+        // Keep editor untouched during auto-poll so typing is never interrupted
+        if (!document.getElementById('edName')) renderEditor(SELECTED);
+      }
+      populateBulkPlatformSelectOnce();
+    } catch (err) {
+      console.error(err);
+    }
+  }
+
+  function renderHeaderAndKpis() {
+    document.getElementById('kpiNiches').textContent = SUMMARY.niche_count || 0;
+    document.getElementById('kpiClips').textContent = SUMMARY.total_clips_waiting || 0;
+    document.getElementById('kpiOk').textContent = SUMMARY.total_uploaded || 0;
+    document.getElementById('kpiErr').textContent = SUMMARY.total_failed || 0;
+    document.getElementById('kpiMissing').textContent = SUMMARY.missing_folders || 0;
+
+    const errBadge = document.getElementById('errTabBadge');
+    const errCount = SUMMARY.total_failed || 0;
+    errBadge.style.display = errCount > 0 ? 'inline-flex' : 'none';
+    errBadge.textContent = errCount;
+
+    const p = SUMMARY.progress || {};
+    const dot = document.getElementById('pulseDot');
+    const stopBtn = document.getElementById('stopBtn');
+    const banner = document.getElementById('progressBanner');
+    dot.classList.toggle('running', !!p.running);
+    stopBtn.style.display = p.running ? 'inline-flex' : 'none';
+
+    if (p.running) {
+      document.getElementById('statusLine').textContent =
+        `Running · Niche: ${p.current_niche || '—'} · Platform: ${p.current_platform || '—'} · Clip: ${p.current_clip || '—'}`;
+    } else if (p.finished_at) {
+      document.getElementById('statusLine').textContent =
+        `Last run finished ${p.dry_run ? '(dry run) ' : ''}· ${p.uploaded || 0} ok / ${p.failed || 0} failed / ${p.skipped || 0} skipped`;
+    } else {
+      document.getElementById('statusLine').textContent = 'Idle · Ready to dispatch clips across 15 platforms';
+    }
+
+    const showBanner = !!p.running || !!p.finished_at;
+    banner.classList.toggle('show', showBanner);
+    banner.classList.toggle('running', !!p.running);
+    if (showBanner) {
+      const total = Math.max(1, Number(p.total_niches || 1));
+      const done = Number(p.completed_niches || 0);
+      const pct = p.running ? Math.min(99, Math.round((done / total) * 100)) : 100;
+      document.getElementById('progressFill').style.width = pct + '%';
+      document.getElementById('progressText').innerHTML = p.running
+        ? `<strong>Running${p.dry_run ? ' (Dry Run)' : ''}</strong> — ${done}/${total} niches · <code>${esc(p.current_niche||'')}</code> &rarr; <strong>${esc(p.current_platform||'')}</strong> ${esc(p.current_clip||'')}`
+        : `<strong>Completed${p.dry_run ? ' (Dry Run)' : ''}</strong> — ${done}/${total} niches processed`;
+      document.getElementById('progressCounts').innerHTML =
+        `<span class="badge ok">${p.uploaded || 0} uploaded</span>` +
+        `<span class="badge err">${p.failed || 0} failed</span>` +
+        `<span class="badge">${p.skipped || 0} skipped</span>`;
+    }
+  }
+
+  function setSidebarFilter(f) {
+    SIDEBAR_FILTER = f;
+    document.querySelectorAll('#sidebarFilters .chip').forEach(c => c.classList.toggle('active', c.dataset.f === f));
+    renderNicheList();
+  }
+
+  function renderNicheList() {
+    const q = (document.getElementById('nicheSearch')?.value || '').trim().toLowerCase();
+    const list = document.getElementById('nicheList');
+    const items = (SUMMARY.niches || []).filter(n => {
+      if (SIDEBAR_FILTER === 'enabled' && !n.enabled) return false;
+      if (SIDEBAR_FILTER === 'errors' && !n.failed_count) return false;
+      if (SIDEBAR_FILTER === 'missing' && n.folder_exists) return false;
+      if (q && !(n.name.toLowerCase().includes(q) || n.id.toLowerCase().includes(q) || (n.video_folder||'').toLowerCase().includes(q))) return false;
+      return true;
+    });
+    document.getElementById('filteredCount').textContent = items.length;
+    if (!items.length) {
+      list.innerHTML = `<div class="empty-state" style="padding:18px 8px;">No matching niches.</div>`;
+      return;
+    }
+    list.innerHTML = items.map(n => `
+      <div class="niche-item ${n.id === SELECTED ? 'active' : ''} ${n.enabled ? '' : 'disabled'}" onclick="selectNiche('${esc(n.id)}')">
+        <div class="niche-head">
+          <span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${esc(n.name)}</span>
+          <span class="badge accent">${n.enabled_count}/15</span>
+        </div>
+        <div class="niche-sub">
+          ${n.folder_exists ? `<span class="badge info">${n.clip_count} clips</span>` : `<span class="badge warn">no folder</span>`}
+          ${n.uploaded_count ? `<span class="badge ok">${n.uploaded_count} ok</span>` : ''}
+          ${n.failed_count ? `<span class="badge err">${n.failed_count} fail</span>` : ''}
+        </div>
+      </div>
+    `).join('');
+  }
+
+  function selectNiche(nid) {
+    if (DIRTY && !confirm('You have unsaved changes. Switch niche and discard them?')) return;
+    SELECTED = nid;
+    markDirty(false);
+    renderNicheList();
+    renderEditor(nid);
+  }
+
+  function setPlatFilter(f) {
+    PLAT_FILTER = f;
+    renderPlatformCardsOnly(SELECTED);
+  }
+
+  function modeBadge(pm) {
+    if (pm.mode === 'api') return '<span class="badge ok">FREE API</span>';
+    if (pm.mode === 'relay') return '<span class="badge warn">US RELAY</span>';
+    if (pm.mode === 'existing') return '<span class="badge info">EXISTING</span>';
+    return '<span class="badge warn">BROWSER</span>';
+  }
+
+  function renderEditor(nid) {
+    const n = MATRIX.niches[nid];
+    if (!n) return;
+    const s = (SUMMARY.niches || []).find(x => x.id === nid) || { recent_errors: [], folder_exists: false, clip_count: 0 };
+    const panel = document.getElementById('editorPanel');
+
+    let errHtml = '';
+    if (s.recent_errors && s.recent_errors.length) {
+      errHtml = `
+        <div style="margin-top:12px;background:var(--err-bg);border:1px solid rgba(251,113,133,.3);border-radius:9px;padding:10px;">
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;">
+            <strong style="color:var(--err);font-size:12px;">Recent Errors (${s.recent_errors.length})</strong>
+            <button class="xs warn" onclick="runOrchestrator(false, true, '${esc(nid)}')">Retry Niche Failures</button>
+          </div>
+          ${s.recent_errors.slice(0, 4).map(e => `<div style="font-size:11.5px;margin-top:3px;"><strong>${esc(e.platform)}</strong> · ${esc(e.clip)}: <span style="color:#ffd0d7">${esc(e.error)}</span></div>`).join('')}
+        </div>`;
+    }
+
+    panel.innerHTML = `
+      <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:10px;flex-wrap:wrap;">
+        <div>
+          <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
+            <h2 style="margin:0;font-size:17px;">${esc(n.name)}</h2>
+            <span class="badge">${esc(nid)}</span>
+            ${s.folder_exists ? `<span class="badge ok">${s.clip_count} clip(s) found</span>` : `<span class="badge warn">Folder missing</span>`}
+            <span class="dirty-indicator" id="dirtyInd">● Unsaved changes</span>
+          </div>
+        </div>
+        <div style="display:flex;gap:7px;flex-wrap:wrap;align-items:center;">
+          <label class="switch" title="Enable/disable this niche during batch runs">
+            <input type="checkbox" id="edEnabled" ${n.enabled !== false ? 'checked' : ''} onchange="markDirty()" />
+            <span class="slider"></span>
+            <span style="font-size:12px;">Active</span>
+          </label>
+          <button class="sm" onclick="runOrchestrator(true, false, '${esc(nid)}')">Dry Run</button>
+          <button class="sm primary" onclick="runOrchestrator(false, false, '${esc(nid)}')">Run Niche</button>
+          <button class="sm success" onclick="saveCurrentNiche('${esc(nid)}')">Save (⌘S)</button>
+          <button class="sm danger" onclick="deleteCurrentNiche('${esc(nid)}')">Delete</button>
+        </div>
+      </div>
+
+      <div class="grid-2" style="margin-top:12px;">
+        <div>
+          <label>Niche Name</label>
+          <input id="edName" value="${esc(n.name)}" oninput="markDirty()" />
+        </div>
+        <div>
+          <label>Clips Folder (same clips uploaded to every enabled platform)</label>
+          <div class="input-row">
+            <input id="edFolder" value="${esc(n.video_folder)}" oninput="markDirty()" />
+            <button class="sm" onclick="browseInto('edFolder', 'Select Niche Clips Folder', true)">Browse…</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="grid-4" style="margin-top:4px;">
+        <div><label>Max Clips / Run</label><input id="edMax" type="number" min="1" value="${n.max_clips_per_run || 10}" oninput="markDirty()" /></div>
+        <div><label>Sort Order</label>
+          <select id="edSort" onchange="markDirty()">
+            <option value="oldest_first" ${n.sort_order==='oldest_first'?'selected':''}>oldest_first</option>
+            <option value="newest_first" ${n.sort_order==='newest_first'?'selected':''}>newest_first</option>
+            <option value="alphabetical" ${n.sort_order==='alphabetical'?'selected':''}>alphabetical</option>
+          </select>
+        </div>
+        <div><label>Delay Between Platforms (s)</label><input id="edDelayPlat" type="number" step="0.5" min="0" value="${n.delay_between_platforms_sec ?? 4}" oninput="markDirty()" /></div>
+        <div><label>Delay Between Clips (s)</label><input id="edDelayClip" type="number" step="0.5" min="0" value="${n.delay_between_clips_sec ?? 8}" oninput="markDirty()" /></div>
+      </div>
+
+      <label>Default Description / Hashtags</label>
+      <textarea id="edDesc" rows="2" oninput="markDirty()">${esc(n.default_description)}</textarea>
+
+      ${errHtml}
+
+      <div class="plat-toolbar">
+        <div class="chips" style="margin:0;" id="platFilterChips">
+          <span class="chip ${PLAT_FILTER==='all'?'active':''}" onclick="setPlatFilter('all')">All (15)</span>
+          <span class="chip ${PLAT_FILTER==='enabled'?'active':''}" onclick="setPlatFilter('enabled')">Enabled</span>
+          <span class="chip ${PLAT_FILTER==='existing'?'active':''}" onclick="setPlatFilter('existing')">Existing</span>
+          <span class="chip ${PLAT_FILTER==='api'?'active':''}" onclick="setPlatFilter('api')">Free API</span>
+          <span class="chip ${PLAT_FILTER==='browser'?'active':''}" onclick="setPlatFilter('browser')">Browser</span>
+          <span class="chip ${PLAT_FILTER==='relay'?'active':''}" onclick="setPlatFilter('relay')">TikTok Relay</span>
+        </div>
+        <div style="display:flex;gap:6px;flex-wrap:wrap;">
+          <button class="xs" onclick="quickToggleGroup('api', true)">+ Enable Free APIs</button>
+          <button class="xs" onclick="quickToggleGroup('all', true)">Enable All</button>
+          <button class="xs" onclick="quickToggleGroup('all', false)">Disable All</button>
+        </div>
+      </div>
+      <div class="plat-grid" id="platGrid"></div>
+    `;
+    renderPlatformCardsOnly(nid);
+  }
+
+  function renderPlatformCardsOnly(nid) {
+    const n = MATRIX.niches[nid];
+    if (!n) return;
+    const s = (SUMMARY.niches || []).find(x => x.id === nid) || { platform_stats: {} };
+    document.querySelectorAll('#platFilterChips .chip').forEach(c => {
+      const label = c.textContent.toLowerCase();
+      c.classList.toggle('active',
+        (PLAT_FILTER === 'all' && label.startsWith('all')) ||
+        (PLAT_FILTER === 'enabled' && label === 'enabled') ||
+        (PLAT_FILTER === 'existing' && label === 'existing') ||
+        (PLAT_FILTER === 'api' && label === 'free api') ||
+        (PLAT_FILTER === 'browser' && label === 'browser') ||
+        (PLAT_FILTER === 'relay' && label === 'tiktok relay')
+      );
+    });
+
+    const plats = (SUMMARY.platforms || []).filter(pm => {
+      const pcfg = n.platforms[pm.id] || {};
+      if (PLAT_FILTER === 'enabled') return !!pcfg.enabled;
+      if (PLAT_FILTER === 'existing') return pm.mode === 'existing';
+      if (PLAT_FILTER === 'api') return pm.mode === 'api';
+      if (PLAT_FILTER === 'browser') return pm.mode === 'browser';
+      if (PLAT_FILTER === 'relay') return pm.mode === 'relay';
+      return true;
+    });
+
+    document.getElementById('platGrid').innerHTML = plats.map(pm => {
+      const pcfg = n.platforms[pm.id] || {};
+      const ps = (s.platform_stats || {})[pm.id] || { uploaded: 0, failed: 0 };
+      const fields = (pm.config_fields || []).map(f => {
+        const val = pcfg[f] ?? '';
+        const isSecret = /token|secret|password/i.test(f);
+        const inpId = `fld_${pm.id}_${f}`;
+        return `
+          <label>${esc(f)}</label>
+          <div class="input-row">
+            <input id="${inpId}" type="${isSecret ? 'password' : 'text'}" data-plat="${pm.id}" data-field="${f}" value="${esc(val)}" oninput="syncFieldLocal('${nid}','${pm.id}','${f}',this.value)" />
+            ${isSecret ? `<button class="xs" type="button" onclick="toggleSecret('${inpId}', this)">Show</button>` : ''}
+          </div>`;
+      }).join('');
+      const canLogin = pm.mode === 'browser' || pm.fallback_mode === 'browser';
+      return `
+        <div class="plat-card ${pcfg.enabled ? 'enabled' : ''}" id="pcard_${pm.id}">
+          <div class="plat-head">
+            <label class="switch">
+              <input type="checkbox" data-plat-enable="${pm.id}" ${pcfg.enabled ? 'checked' : ''} onchange="syncEnableLocal('${nid}','${pm.id}',this.checked)" />
+              <span class="slider"></span>
+              <strong style="color:var(--text);font-size:13px;">${esc(pm.label)}</strong>
+            </label>
+            ${modeBadge(pm)}
+          </div>
+          <div class="plat-note">${esc(pm.note)}</div>
+          <div class="plat-stats">
+            ${ps.uploaded ? `<span class="badge ok">${ps.uploaded} uploaded</span>` : ''}
+            ${ps.failed ? `<span class="badge err">${ps.failed} failed</span>` : ''}
+          </div>
+          <div style="flex:1">${fields}</div>
+          <div class="plat-foot">
+            ${canLogin ? `<button class="xs" style="flex:1;justify-content:center;" onclick="loginBrowser('${esc(nid)}','${pm.id}')">Login Browser</button>` : ''}
+            <button class="xs" onclick="runOrchestrator(false, false, '${esc(nid)}', '${pm.id}')">Run Only This</button>
+          </div>
+        </div>`;
+    }).join('') || `<div class="empty-state" style="grid-column:1/-1;">No platforms match this filter.</div>`;
+  }
+
+  function syncFieldLocal(nid, pid, field, value) {
+    MATRIX.niches[nid].platforms[pid] = MATRIX.niches[nid].platforms[pid] || {};
+    MATRIX.niches[nid].platforms[pid][field] = value;
+    markDirty(true);
+  }
+  function syncEnableLocal(nid, pid, checked) {
+    MATRIX.niches[nid].platforms[pid] = MATRIX.niches[nid].platforms[pid] || {};
+    MATRIX.niches[nid].platforms[pid].enabled = checked;
+    const card = document.getElementById('pcard_' + pid);
+    if (card) card.classList.toggle('enabled', checked);
+    markDirty(true);
+  }
+  function quickToggleGroup(group, state) {
+    const n = MATRIX.niches[SELECTED];
+    if (!n) return;
+    (SUMMARY.platforms || []).forEach(pm => {
+      if (group === 'all' || pm.mode === group) {
+        n.platforms[pm.id] = n.platforms[pm.id] || {};
+        n.platforms[pm.id].enabled = state;
+      }
+    });
+    markDirty(true);
+    renderPlatformCardsOnly(SELECTED);
+    toast(`${state ? 'Enabled' : 'Disabled'} ${group === 'all' ? 'all platforms' : 'free API platforms'} (click Save to persist)`);
+  }
+  function toggleSecret(id, btn) {
+    const el = document.getElementById(id);
+    if (!el) return;
+    const show = el.type === 'password';
+    el.type = show ? 'text' : 'password';
+    btn.textContent = show ? 'Hide' : 'Show';
+  }
+
+  async function saveCurrentNiche(nid) {
+    const n = MATRIX.niches[nid];
+    if (!n) return;
+    const payload = {
+      id: nid,
+      name: document.getElementById('edName').value.trim() || nid,
+      enabled: document.getElementById('edEnabled').checked,
+      video_folder: document.getElementById('edFolder').value.trim(),
+      max_clips_per_run: Number(document.getElementById('edMax').value || 10),
+      sort_order: document.getElementById('edSort').value,
+      delay_between_platforms_sec: Number(document.getElementById('edDelayPlat').value || 4),
+      delay_between_clips_sec: Number(document.getElementById('edDelayClip').value || 8),
+      default_description: document.getElementById('edDesc').value,
+      platforms: n.platforms
+    };
+    const data = await api('/api/multi/niche', 'POST', payload);
+    if (data.ok) {
+      markDirty(false);
+      toast(`Saved ${payload.name}`, 'ok');
+      await refresh(false);
+      renderEditor(nid);
+    } else toast(data.error || 'Save failed', 'err');
+  }
+
+  async function browseInto(inputId, title, markEditorDirty=false) {
+    const inp = document.getElementById(inputId);
+    const data = await api('/api/pick-folder', 'POST', { current_path: inp?.value || '', title });
+    if (data.ok && data.path && inp) {
+      inp.value = data.path;
+      if (markEditorDirty) markDirty(true);
+    }
+  }
+
+  function openNewNicheModal() { openModal('newNicheModal'); }
+  async function submitNewNiche() {
+    const name = document.getElementById('nnName').value.trim();
+    if (!name) return toast('Enter a niche name', 'err');
+    const data = await api('/api/multi/niche', 'POST', {
+      name,
+      video_folder: document.getElementById('nnFolder').value.trim(),
+      default_description: document.getElementById('nnDesc').value
+    });
+    if (data.ok) {
+      closeModal('newNicheModal');
+      SELECTED = data.niche.id;
+      document.getElementById('nnName').value = '';
+      document.getElementById('nnFolder').value = '';
+      document.getElementById('nnDesc').value = '';
+      toast(`Created niche "${name}"`, 'ok');
+      await refresh(false);
+      renderEditor(SELECTED);
+    }
+  }
+
+  async function deleteCurrentNiche(nid) {
+    if (!confirm(`Delete niche "${nid}" from the matrix? (Your video clips folder will NOT be deleted.)`)) return;
+    await api('/api/multi/niche/delete', 'POST', { id: nid });
+    SELECTED = null;
+    markDirty(false);
+    toast(`Deleted ${nid}`, 'ok');
+    refresh(false);
+  }
+
+  function openBulkModal() {
+    const box = document.getElementById('bkPlatCbs');
+    box.innerHTML = (SUMMARY.platforms || []).map(p => `
+      <label class="cb-item">
+        <input type="checkbox" data-bk-plat="${p.id}" ${['youtube','meta','telegram'].includes(p.id) ? 'checked' : ''} />
+        <span>${esc(p.label)}</span>
+      </label>
+    `).join('');
+    openModal('bulkModal');
+  }
+
+  async function submitBulkScaffold() {
+    const count = Number(document.getElementById('bkCount').value || 50);
+    const prefix = document.getElementById('bkPrefix').value.trim() || 'Niche';
+    const base_folder = document.getElementById('bkFolder').value.trim();
+    const enable_platforms = Array.from(document.querySelectorAll('[data-bk-plat]:checked')).map(el => el.dataset.bkPlat);
+    const data = await api('/api/multi/bulk-create', 'POST', { count, prefix, base_folder, enable_platforms });
+    closeModal('bulkModal');
+    toast(`Scaffolded ${data.count} new niche slot(s)`, 'ok');
+    refresh(false);
+  }
+
+  /* Matrix Grid */
+  function renderMatrix() {
+    const q = (document.getElementById('matrixSearch')?.value || '').trim().toLowerCase();
+    const plats = SUMMARY.platforms || [];
+    const niches = (SUMMARY.niches || []).filter(n => !q || n.name.toLowerCase().includes(q) || n.id.toLowerCase().includes(q));
+    const head = `<thead><tr><th class="sticky-col">Niche (${niches.length})</th>` +
+      plats.map(p => `<th title="${esc(p.label)}">${esc(SHORT_LABELS[p.id] || p.id)}</th>`).join('') +
+      `</tr></thead>`;
+    const body = `<tbody>` + niches.map(n => {
+      const nCfg = MATRIX.niches[n.id] || { platforms: {} };
+      const cells = plats.map(p => {
+        const on = !!nCfg.platforms?.[p.id]?.enabled;
+        const st = n.platform_stats?.[p.id] || { uploaded: 0, failed: 0 };
+        let cls = on ? 'on' : '';
+        let txt = on ? 'ON' : '—';
+        if (st.failed > 0) { cls = 'err'; txt = `${st.failed}✕`; }
+        else if (st.uploaded > 0 && on) { cls = 'ok'; txt = `${st.uploaded}✓`; }
+        return `<td><button class="cell-btn ${cls}" onclick="toggleMatrixCell('${esc(n.id)}','${p.id}',${!on})">${txt}</button></td>`;
+      }).join('');
+      return `<tr><td class="sticky-col"><a href="#" style="color:var(--text);text-decoration:none;font-weight:600;" onclick="event.preventDefault();switchTab('niches');selectNiche('${esc(n.id)}')">${esc(n.name)}</a></td>${cells}</tr>`;
+    }).join('') + `</tbody>`;
+    document.getElementById('matrixTable').innerHTML = head + body;
+  }
+
+  async function toggleMatrixCell(nid, pid, nextVal) {
+    const res = await api('/api/multi/niche/toggle-platform', 'POST', { niche_id: nid, platform_id: pid, enabled: nextVal });
+    if (res.ok) {
+      MATRIX.niches[nid].platforms[pid].enabled = nextVal;
+      await refresh(true);
+      renderMatrix();
+    } else toast('Failed to toggle cell', 'err');
+  }
+
+  /* Errors & Logs */
+  async function loadErrorsAndLogs() {
+    const [eData, lData] = await Promise.all([api('/api/multi/errors'), api('/api/multi/logs')]);
+    ERRORS = eData.errors || [];
+    renderErrors();
+    document.getElementById('logBox').textContent = lData.text || 'No run logs yet. Trigger a Dry Run or Run to see live output.';
+  }
+
+  function renderErrors() {
+    const q = (document.getElementById('errSearch')?.value || '').trim().toLowerCase();
+    const rows = ERRORS.filter(e => !q ||
+      e.niche_name.toLowerCase().includes(q) ||
+      e.platform.toLowerCase().includes(q) ||
+      e.clip.toLowerCase().includes(q) ||
+      e.error.toLowerCase().includes(q)
+    );
+    const tbody = document.getElementById('errTableBody');
+    if (!rows.length) {
+      tbody.innerHTML = `<tr><td colspan="7" class="empty-state">Zero failed uploads matching filter.</td></tr>`;
+      return;
+    }
+    tbody.innerHTML = rows.map(e => `
+      <tr>
+        <td><strong>${esc(e.niche_name)}</strong></td>
+        <td><span class="badge warn">${esc(e.platform)}</span></td>
+        <td style="max-width:180px;word-break:break-all;">${esc(e.clip)}</td>
+        <td style="color:#fda4af;max-width:340px;">${esc(e.error)}</td>
+        <td>${e.attempts}</td>
+        <td style="color:var(--dim);white-space:nowrap;">${esc(e.updated_at.replace('T',' '))}</td>
+        <td style="white-space:nowrap;">
+          <button class="xs warn" onclick="runOrchestrator(false, true, '${esc(e.niche_id)}', '${esc(e.platform)}')">Retry</button>
+          <button class="xs" onclick="dismissError('${esc(e.niche_id)}','${esc(e.clip)}','${esc(e.platform)}')">Dismiss</button>
+        </td>
+      </tr>`).join('');
+  }
+
+  async function dismissError(nid, clip, plat) {
+    await api('/api/multi/ledger/clear-error', 'POST', { niche_id: nid, clip, platform: plat });
+    toast('Cleared error entry', 'ok');
+    loadErrorsAndLogs();
+    refresh(true);
+  }
+
+  function copyLogs() {
+    navigator.clipboard.writeText(document.getElementById('logBox').textContent || '');
+    toast('Copied logs to clipboard', 'ok');
+  }
+
+  /* Settings & Bulk Apply */
+  function populateSettings() {
+    const s = SUMMARY.settings || {};
+    document.getElementById('setHeadless').checked = s.headless !== false;
+    document.getElementById('setBrowser').value = s.browser_channel || 'chrome';
+    document.getElementById('setRetries').value = s.max_retries_per_upload ?? 2;
+    document.getElementById('setBackoff').value = s.retry_backoff_seconds ?? 6;
+    populateBulkPlatformSelectOnce();
+  }
+
+  let BULK_POPULATED = false;
+  function populateBulkPlatformSelectOnce() {
+    if (BULK_POPULATED || !(SUMMARY.platforms || []).length) return;
+    BULK_POPULATED = true;
+    const sel = document.getElementById('bulkPlatform');
+    sel.innerHTML = (SUMMARY.platforms || []).map(p => `<option value="${p.id}">${esc(p.label)} (${p.mode})</option>`).join('');
+    sel.value = 'tiktok';
+    renderBulkFields();
+  }
+
+  function renderBulkFields() {
+    const pid = document.getElementById('bulkPlatform').value;
+    const pm = (SUMMARY.platforms || []).find(p => p.id === pid);
+    const box = document.getElementById('bulkFieldsContainer');
+    const fields = (pm?.config_fields || []).filter(f => f !== 'profile_dir');
+    box.innerHTML = fields.map(f => `
+      <label>${esc(f)}</label>
+      <input type="${/token|secret|password/i.test(f) ? 'password' : 'text'}" data-bulk-field="${f}" placeholder="Leave blank to skip" />
+    `).join('') || `<div style="color:var(--dim);font-size:12px;margin-top:8px;">This platform only uses isolated browser profiles.</div>`;
+  }
+
+  async function saveSettings() {
+    const res = await api('/api/multi/settings', 'POST', {
+      headless: document.getElementById('setHeadless').checked,
+      browser_channel: document.getElementById('setBrowser').value,
+      max_retries_per_upload: Number(document.getElementById('setRetries').value || 2),
+      retry_backoff_seconds: Number(document.getElementById('setBackoff').value || 6)
+    });
+    if (res.ok) toast('Saved global settings', 'ok');
+    else toast('Error saving settings', 'err');
+  }
+
+  async function submitBulkApply() {
+    const pid = document.getElementById('bulkPlatform').value;
+    const fields = {};
+    document.querySelectorAll('[data-bulk-field]').forEach(inp => {
+      if (inp.value.trim()) fields[inp.dataset.bulkField] = inp.value.trim();
+    });
+    const enRaw = document.getElementById('bulkEnableState').value;
+    const enable = enRaw === '' ? null : enRaw === 'true';
+    const res = await api('/api/multi/bulk-apply', 'POST', {
+      platform_id: pid,
+      fields,
+      only_empty: document.getElementById('bulkOnlyEmpty').checked,
+      enable
+    });
+    if (res.ok) {
+      toast(`Updated ${pid} across ${res.updated} niche(s)`, 'ok');
+      refresh(false);
+    }
+  }
+
+  /* Execution & Login */
+  async function runOrchestrator(dryRun, retryFailed=false, niche='', platforms='') {
+    const res = await api('/api/multi/run', 'POST', {
+      dry_run: dryRun, retry_failed: retryFailed, niche, platforms
+    });
+    if (res.ok) {
+      toast(`Started run (PID ${res.pid})${dryRun ? ' [DRY RUN]' : ''}`, 'ok');
+      setTimeout(() => refresh(true), 800);
+    } else toast(res.error || 'Failed to start run', 'err');
+  }
+
+  async function stopRun() {
+    const res = await api('/api/multi/stop', 'POST', {});
+    toast(res.stopped ? 'Sent stop signal to active run' : 'Run marked stopped', 'ok');
+    setTimeout(() => refresh(true), 600);
+  }
+
+  async function loginBrowser(nid, pid) {
+    const res = await api('/api/multi/login', 'POST', { niche_id: nid, platform_id: pid });
+    if (res.ok) toast(`Opening ${pid} Chrome window for "${nid}" — log in once to save session`, 'ok');
+    else toast(res.error || 'Could not open login browser', 'err');
+  }
+
+  /* Keyboard shortcuts */
+  window.addEventListener('keydown', e => {
+    if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 's') {
+      if (ACTIVE_TAB === 'niches' && SELECTED) {
+        e.preventDefault();
+        saveCurrentNiche(SELECTED);
+      }
+    }
+  });
+
+  refresh(false);
+  setInterval(() => refresh(true), 4000);
+</script>
+</body>
+</html>

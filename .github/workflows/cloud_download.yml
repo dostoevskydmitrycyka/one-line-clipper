@@ -1,0 +1,181 @@
+name: Cloud Download (Fast Internet)
+
+on:
+  workflow_dispatch:
+    inputs:
+      video_url:
+        description: "YouTube URL to download on GitHub internet"
+        required: true
+        type: string
+      mode:
+        description: "Download mode: video, audio, or subtitles"
+        required: false
+        type: string
+        default: "video"
+      quality:
+        description: "Quality (1080p max, or 720p)"
+        required: false
+        type: string
+        default: "1080p"
+      extract_captions:
+        description: "Extract captions/subtitles (video mode)"
+        required: false
+        type: boolean
+        default: true
+      sub_lang:
+        description: "Subtitle language (subtitles mode)"
+        required: false
+        type: string
+        default: "en"
+      as_txt:
+        description: "Save transcript as plain TXT instead of SRT (subtitles mode)"
+        required: false
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+  actions: read
+
+defaults:
+  run:
+    working-directory: mycliper
+
+jobs:
+  download:
+    name: Download Media on GitHub Internet
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+
+    steps:
+      - name: Checkout one-line-clipper
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.11
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install FFmpeg
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq ffmpeg
+
+      - name: Install Python dependencies (latest yt-dlp)
+        run: |
+          python3 -m pip install --upgrade pip -q
+          python3 -m pip install -q -r requirements.txt
+          python3 -m pip install -q --upgrade "yt-dlp[default]" curl-cffi
+
+      - name: Restore YouTube sign-in cookies (auto-login)
+        env:
+          YT_COOKIES_TXT: ${{ secrets.YT_COOKIES_TXT }}
+        run: |
+          if [ -n "$YT_COOKIES_TXT" ]; then
+            printf '%s\n' "$YT_COOKIES_TXT" > cookies.txt
+            chmod 600 cookies.txt
+            python3 -c 'from pathlib import Path; lines=Path("cookies.txt").read_text(encoding="utf-8",errors="ignore").splitlines(); rows=[l.split("\t") for l in lines if l and not l.startswith("#") and "\t" in l]; yt={r[5] for r in rows if len(r)>=7 and "youtube.com" in r[0]}; g={r[5] for r in rows if len(r)>=7 and "google.com" in r[0]}; print(f"cookies.txt restored: {len(rows)} entries | youtube={len(yt)} | google={len(g)}"); print("yt auth keys present:", [k for k in ("LOGIN_INFO","SAPISID","SID","__Secure-1PSID","__Secure-3PSID","__Secure-1PSIDTS","__Secure-3PSIDTS") if k in yt])'
+          else
+            echo "::warning::YT_COOKIES_TXT secret is not set!"
+          fi
+
+      - name: Download via MyCliper yt_downloader
+        env:
+          GITHUB_ACTIONS: "true"
+          VIDEO_URL: ${{ inputs.video_url }}
+          MODE: ${{ inputs.mode }}
+          QUALITY: ${{ inputs.quality }}
+          EXTRACT_CAPTIONS: ${{ inputs.extract_captions }}
+          SUB_LANG: ${{ inputs.sub_lang }}
+          AS_TXT: ${{ inputs.as_txt }}
+        run: |
+          mkdir -p cloud_dl
+          python3 - <<'PY'
+          import json, os, shutil, subprocess, sys
+          from pathlib import Path
+          import yt_dlp
+          from yt_downloader import YouTubeDownloader
+
+          print("yt-dlp version:", yt_dlp.version.__version__, "| node:", shutil.which("node"))
+          out_dir = Path("cloud_dl")
+          url = os.environ["VIDEO_URL"].strip()
+          mode = os.environ.get("MODE", "video").strip().lower() or "video"
+          raw_quality = os.environ.get("QUALITY", "1080p").strip().lower() or "1080p"
+          quality = "720p" if "720" in raw_quality else "1080p"
+          extract_cap = os.environ.get("EXTRACT_CAPTIONS", "true").lower() == "true"
+          sub_lang = os.environ.get("SUB_LANG", "en").strip() or "en"
+          as_txt = os.environ.get("AS_TXT", "false").lower() == "true"
+
+          dl = YouTubeDownloader(output_dir=out_dir, auto_cleanup_days=-1)
+          path = None
+          if mode == "audio":
+              path = dl.download_audio(url, output_dir=out_dir)
+          elif mode == "subtitles":
+              path = dl.download_subtitles(url, lang=sub_lang, as_txt=as_txt, output_dir=out_dir)
+          else:
+              path = dl.download(url, quality=quality, extract_captions=extract_cap)
+
+          # Fallback: try direct yt-dlp CLI with alternate YouTube player clients + cookies
+          if not path or not os.path.exists(path):
+              print(f"Primary MyCliper download failed (mode={mode}); trying alternate player clients...", flush=True)
+              fmt = "bestvideo[height<=720]+bestaudio/best[height<=720]/best" if "720" in quality else "bestvideo[height<=1080]+bestaudio/best[height<=1080]/best"
+              cookie_args = ["--cookies", "cookies.txt"] if Path("cookies.txt").exists() else []
+              clients_list = ["tv,web_safari", "mweb,tv", "android_vr,ios", "web_embedded,tv"]
+              for clients in clients_list:
+                  cmd = [
+                      sys.executable, "-m", "yt_dlp",
+                      "--no-warnings",
+                      "--extractor-args", f"youtube:player_client={clients}",
+                      "--js-runtimes", "node",
+                      "--remote-components", "ejs:github",
+                      "--merge-output-format", "mp4",
+                      "-o", str(out_dir / "%(title)s.%(ext)s"),
+                  ]
+                  if mode == "audio":
+                      cmd += ["-f", "bestaudio/best", "-x", "--audio-format", "mp3", "--audio-quality", "192K"]
+                  elif mode == "subtitles":
+                      cmd += ["--skip-download", "--write-subs", "--write-auto-subs", "--sub-langs", "hi-orig,hi,hi-IN,en-orig,en,en-IN,en-US,en-GB", "--convert-subs", "srt"]
+                  else:
+                      cmd += ["-f", fmt]
+                      if extract_cap:
+                          cmd += ["--write-subs", "--write-auto-subs", "--sub-langs", "hi-orig,hi,hi-IN,en-orig,en,en-IN,en-US,en-GB", "--convert-subs", "srt"]
+                  cmd += cookie_args + [url]
+                  print(f"Trying player_client={clients}...", flush=True)
+                  r = subprocess.run(cmd, check=False)
+                  if r.returncode == 0:
+                      exts = (".mp3",) if mode == "audio" else ((".srt", ".txt", ".vtt") if mode == "subtitles" else (".mp4", ".mkv", ".webm"))
+                      cands = sorted([f for f in out_dir.iterdir() if f.is_file() and f.suffix.lower() in exts], key=lambda f: f.stat().st_mtime, reverse=True)
+                      if cands:
+                          path = str(cands[0])
+                          break
+
+          if not path or not os.path.exists(path):
+              raise SystemExit(f"Cloud download failed (mode={mode}). YouTube may have blocked this datacenter IP or cookies.txt needs a fresh YouTube login.")
+
+          meta = {
+              "mode": mode,
+              "video_file": Path(path).name,
+              "caption_file": Path(dl.caption_filepath).name if dl.caption_filepath and os.path.exists(dl.caption_filepath) else "",
+              "thumbnail_file": Path(dl.thumbnail_filepath).name if dl.thumbnail_filepath and os.path.exists(dl.thumbnail_filepath) else "",
+              "video_title": dl.video_title or Path(path).stem,
+          }
+          with (out_dir / "_cloud_meta.json").open("w", encoding="utf-8") as f:
+              json.dump(meta, f, indent=2, ensure_ascii=False)
+          print("Cloud download complete:", meta)
+          PY
+
+      - name: Clean up sensitive cookies file
+        if: always()
+        run: rm -f cookies.txt
+
+      - name: Stage artifact directory at workspace root
+        run: |
+          rm -rf "$GITHUB_WORKSPACE/cloud_dl"
+          if [ -d "cloud_dl" ]; then mv cloud_dl "$GITHUB_WORKSPACE/cloud_dl"; fi
+
+      - name: Upload downloaded artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: mycliper-download
+          path: cloud_dl/**
+          retention-days: 1

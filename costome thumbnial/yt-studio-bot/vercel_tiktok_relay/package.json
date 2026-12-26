@@ -1,0 +1,6 @@
+{
+  "name": "onelineclips-tiktok-relay",
+  "version": "1.0.0",
+  "private": true,
+  "description": "US-region (iad1) Vercel serverless relay for TikTok Content Posting API"
+}

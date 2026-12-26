@@ -1,0 +1,56 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.pytest_cache/
+
+# Virtual Environment
+.venv/
+venv/
+ENV/
+env/
+
+# macOS
+.DS_Store
+.AppleDouble
+.LSOverride
+._*
+
+# Temporary files
+.temp_raw_frame*.jpg
+*.tmp
+*.temp
+
+# Video, audio & output files
+*.mp4
+*.mov
+*.mkv
+*.avi
+*.mp3
+*.wav
+*.aac
+*.flac
+
+# Generated directories & assets
+/offline_previews/*
+!/offline_previews/.gitkeep
+/approved_clips/*
+!/approved_clips/.gitkeep
+/static_previews/*
+!/static_previews/.gitkeep
+/downloaded_videos/*
+!/downloaded_videos/.gitkeep
+!/downloaded_videos/audio/
+!/downloaded_videos/audio/.gitkeep
+assets/bottom_fade_*x*.png
+
+# Authentication, Cookies & Local Queue State (keep private out of git)
+cookies.txt
+*cookies*.txt
+.yt_chrome_profile/
+.github_cloud_config.json
+cloud_output/
+queue_state.json
+instances/*/queue_state.json
+
