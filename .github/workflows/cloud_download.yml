@@ -1,4 +1,5 @@
 name: Cloud Download (Fast Internet)
+run-name: "Cloud Download (${{ inputs.job_id || github.run_id }})"
 
 on:
   workflow_dispatch:
@@ -7,6 +8,11 @@ on:
         description: "YouTube URL to download on GitHub internet"
         required: true
         type: string
+      job_id:
+        description: "Unique job tag so parallel downloads map to exact B2 folder and run"
+        required: false
+        type: string
+        default: ""
       mode:
         description: "Download mode: video, audio, or subtitles"
         required: false
@@ -168,12 +174,45 @@ jobs:
         if: always()
         run: rm -f cookies.txt
 
-      - name: Stage artifact directory at workspace root
+      - name: Upload download to Backblaze B2 (primary, bypasses 500 MB artifact cap)
+        id: b2
+        env:
+          B2_KEY_ID: ${{ secrets.B2_KEY_ID }}
+          B2_APP_KEY: ${{ secrets.B2_APP_KEY }}
+          B2_BUCKET: ${{ secrets.B2_BUCKET }}
+          B2_ENDPOINT: ${{ secrets.B2_ENDPOINT }}
+          B2_REGION: ${{ secrets.B2_REGION }}
+          INPUT_JOB_ID: ${{ inputs.job_id }}
+          INPUT_URL: ${{ inputs.video_url }}
+          INPUT_MODE: ${{ inputs.mode }}
+          RUN_ID: ${{ github.run_id }}
+        run: |
+          if [ -n "$B2_KEY_ID" ] && [ -n "$B2_APP_KEY" ] && [ -n "$B2_BUCKET" ] && [ -n "$B2_ENDPOINT" ] && [ -d "cloud_dl" ]; then
+            JOB_TAG="${INPUT_JOB_ID:-dl-${RUN_ID}}"
+            META_JSON=$(JOB_TAG="$JOB_TAG" python3 -c 'import json, os; print(json.dumps({"job_id": os.environ["JOB_TAG"], "run_id": int(os.environ["RUN_ID"]), "video_url": os.environ.get("INPUT_URL",""), "mode": os.environ.get("INPUT_MODE","video")}))')
+            if python3 b2_storage.py upload-dir \
+              --dir cloud_dl \
+              --prefix "downloads/${JOB_TAG}/" \
+              --meta-json "$META_JSON"; then
+              echo "uploaded=true" >> "$GITHUB_OUTPUT"
+              echo "Uploaded to Backblaze B2 prefix: downloads/${JOB_TAG}/"
+            else
+              echo "::warning::Backblaze B2 upload failed; falling back to GitHub Artifact."
+              echo "uploaded=false" >> "$GITHUB_OUTPUT"
+            fi
+          else
+            echo "B2 secrets not configured; using GitHub Artifact fallback."
+            echo "uploaded=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Stage artifact directory at workspace root (fallback)
+        if: ${{ steps.b2.outputs.uploaded != 'true' }}
         run: |
           rm -rf "$GITHUB_WORKSPACE/cloud_dl"
           if [ -d "cloud_dl" ]; then mv cloud_dl "$GITHUB_WORKSPACE/cloud_dl"; fi
 
-      - name: Upload downloaded artifact
+      - name: Upload downloaded artifact (fallback)
+        if: ${{ steps.b2.outputs.uploaded != 'true' }}
         uses: actions/upload-artifact@v4
         with:
           name: mycliper-download

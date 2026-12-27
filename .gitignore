@@ -1,3 +1,6 @@
 gaming clips/
 fin clips/
 .venv/
+.storage_config.json
+*.storage_config.json
+

@@ -1,4 +1,5 @@
 name: Cloud Clipper (Fast Internet)
+run-name: "Cloud Clip (${{ inputs.target_folder || inputs.channel_id || 'default' }} / ${{ inputs.job_id || github.run_id }})"
 
 on:
   workflow_dispatch:
@@ -25,6 +26,11 @@ on:
         default: false
       channel_id:
         description: "Optional AutoHub channel identifier (metadata only)"
+        required: false
+        type: string
+        default: ""
+      target_folder:
+        description: "Target folder slug for B2 separation (e.g. fin_clips, gaming_clips, vbhaiya_clips)"
         required: false
         type: string
         default: ""
@@ -160,15 +166,71 @@ jobs:
           rm -f cookies.txt queue_state.json
           find cloud_output -type f \( -name '.tmp_*' -o -name '*.ass' -o -name '*.srt' -o -name '*.vtt' -o -name '*.part' \) -delete 2>/dev/null || true
 
-      - name: Stage artifact directory at workspace root
+      - name: Upload finished clips to Backblaze B2 (primary, organized by target folder)
+        id: b2
         if: always()
+        env:
+          B2_KEY_ID: ${{ secrets.B2_KEY_ID }}
+          B2_APP_KEY: ${{ secrets.B2_APP_KEY }}
+          B2_BUCKET: ${{ secrets.B2_BUCKET }}
+          B2_ENDPOINT: ${{ secrets.B2_ENDPOINT }}
+          B2_REGION: ${{ secrets.B2_REGION }}
+          INPUT_JOB_ID: ${{ inputs.job_id }}
+          INPUT_CHANNEL: ${{ inputs.channel_id }}
+          INPUT_TARGET_FOLDER: ${{ inputs.target_folder }}
+          INPUT_URL: ${{ inputs.video_url }}
+          INPUT_TITLE: ${{ inputs.video_title }}
+          RUN_ID: ${{ github.run_id }}
+        run: |
+          if [ -n "$B2_KEY_ID" ] && [ -n "$B2_APP_KEY" ] && [ -n "$B2_BUCKET" ] && [ -n "$B2_ENDPOINT" ] && [ -d "cloud_output" ]; then
+            rc=0
+            python3 - <<'PY' || rc=$?
+          import json, os
+          from pathlib import Path
+          import b2_storage
+
+          raw_folder = os.environ.get("INPUT_TARGET_FOLDER", "").strip() or os.environ.get("INPUT_CHANNEL", "").strip() or "default"
+          folder_slug = b2_storage.sanitize_folder_slug(raw_folder)
+          job_tag = b2_storage.sanitize_folder_slug(os.environ.get("INPUT_JOB_ID", "").strip() or f"run_{os.environ['RUN_ID']}")
+          prefix = f"clips/{folder_slug}/{job_tag}/"
+          out_dir = Path("cloud_output")
+          media = [p for p in out_dir.rglob("*") if p.is_file() and p.suffix.lower() in (".mp4", ".png")]
+          if not media:
+              print(f"[B2] No clip files found in cloud_output; skipping B2 upload for {prefix}")
+              raise SystemExit(2)
+          meta = {
+              "job_id": os.environ.get("INPUT_JOB_ID", "").strip() or job_tag,
+              "run_id": int(os.environ["RUN_ID"]),
+              "channel_id": os.environ.get("INPUT_CHANNEL", "").strip(),
+              "target_folder": folder_slug,
+              "video_url": os.environ.get("INPUT_URL", "").strip(),
+              "video_title": os.environ.get("INPUT_TITLE", "").strip(),
+          }
+          b2_storage.upload_directory(out_dir, prefix, meta=meta, allowed_exts={".mp4", ".png"})
+          print(f"[B2] Clips uploaded cleanly to {prefix}")
+          PY
+            if [ "$rc" -eq 0 ]; then
+              echo "uploaded=true" >> "$GITHUB_OUTPUT"
+            elif [ "$rc" -eq 2 ]; then
+              echo "uploaded=empty" >> "$GITHUB_OUTPUT"
+            else
+              echo "::warning::Backblaze B2 upload failed; falling back to GitHub Artifact."
+              echo "uploaded=false" >> "$GITHUB_OUTPUT"
+            fi
+          else
+            echo "B2 secrets not configured; using GitHub Artifact fallback."
+            echo "uploaded=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Stage artifact directory at workspace root (fallback)
+        if: ${{ always() && steps.b2.outputs.uploaded == 'false' }}
         run: |
           rm -rf "$GITHUB_WORKSPACE/cloud_output"
           if [ -d "cloud_output" ]; then mv cloud_output "$GITHUB_WORKSPACE/cloud_output"; fi
 
-      - name: Upload finished clips artifact (auto-expires in 7 days)
+      - name: Upload finished clips artifact (fallback, auto-expires in 7 days)
         uses: actions/upload-artifact@v4
-        if: always()
+        if: ${{ always() && steps.b2.outputs.uploaded == 'false' }}
         with:
           name: mycliper-clips-${{ inputs.job_id || github.run_id }}
           path: |

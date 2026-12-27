@@ -210,12 +210,70 @@ def run_once(logger: logging.Logger) -> dict[str, Any]:
     default_dest = cloud_runner.resolve_local_output_dir(cfg)
     collected_count = 0
     channels_updated: set[str] = set()
+    collected_run_ids: set[int] = set()
+
+    # 1. Primary path: collect completed clip folders from Backblaze B2 (`clips/<target_folder>/<job_id>/`)
+    b2_mod = getattr(cloud_runner, "b2_storage", None)
+    if b2_mod is not None and b2_mod.is_configured():
+        try:
+            for manifest in b2_mod.list_manifests("clips/"):
+                m_meta = manifest.get("meta") if isinstance(manifest.get("meta"), dict) else {}
+                prefix = str(manifest.get("prefix") or "")
+                rid = int(m_meta.get("run_id") or 0)
+                if not prefix:
+                    continue
+                if rid and int(meta_map.get(rid, {}).get("extracted", 0) or 0) > 0:
+                    continue
+                r_ch = str(m_meta.get("channel_id") or meta_map.get(rid, {}).get("channel_id") or "")
+                target_folder = str(m_meta.get("target_folder") or meta_map.get(rid, {}).get("target_folder") or "")
+                q_info = queues.get(r_ch) or {}
+                if q_info.get("output_folder"):
+                    out_dir = Path(q_info["output_folder"]).expanduser()
+                else:
+                    matched = cloud_runner._match_queue_folder_by_slug(queues, target_folder)
+                    if matched:
+                        r_ch = r_ch or matched[0]
+                        out_dir = matched[1]
+                    else:
+                        out_dir = default_dest
+                out_dir.mkdir(parents=True, exist_ok=True)
+                if (rid and _is_download_active(out_dir, rid)) or _has_any_active_download(out_dir):
+                    logger.info("Skipping B2 prefix %s — active download in progress in %s.", prefix, out_dir.name)
+                    continue
+                label = str(m_meta.get("video_title") or prefix)[:60]
+                logger.info("Collecting finished B2 clips '%s' (%s) -> %s", label, prefix, out_dir)
+                try:
+                    cnt = cloud_runner._download_b2_prefix_with_marker(
+                        prefix, out_dir, run_id=rid, log_fn=lambda m: logger.info("%s", m)
+                    )
+                except Exception as exc:
+                    logger.error("Failed pulling B2 prefix %s (will retry next tick): %s", prefix, exc)
+                    continue
+                if cnt > 0:
+                    if rid:
+                        collected_run_ids.add(rid)
+                        cloud_runner._record_run_state(
+                            rid,
+                            status="completed",
+                            conclusion="success",
+                            extracted=cnt,
+                            error_summary="",
+                            b2_prefix=prefix,
+                            target_folder=target_folder,
+                        )
+                    _mark_clipped(r_ch, str(m_meta.get("video_url") or meta_map.get(rid, {}).get("video_url") or ""))
+                    collected_count += 1
+                    if r_ch:
+                        channels_updated.add(r_ch)
+                    logger.info("Extracted %d file(s) from B2 for '%s' -> %s", cnt, label, out_dir)
+        except Exception as b2_exc:
+            logger.warning("B2 clip scan warning: %s", b2_exc)
 
     for run in recent_runs:
         if run.get("status") != "completed" or run.get("conclusion") != "success":
             continue
         rid = int(run.get("id", 0) or 0)
-        if not rid:
+        if not rid or rid in collected_run_ids:
             continue
         meta = meta_map.get(rid, {})
         if int(meta.get("extracted", 0) or 0) > 0:

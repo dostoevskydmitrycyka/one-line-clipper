@@ -44,6 +44,11 @@ DEFAULT_WORKFLOW = "cloud_clipper.yml"
 DEFAULT_REF = "main"
 ARTIFACT_NAME = "mycliper-clips"
 
+try:
+    import b2_storage
+except Exception:  # pragma: no cover
+    b2_storage = None  # type: ignore[assignment]
+
 
 def load_cloud_config() -> Dict[str, Any]:
     if CONFIG_FILE.exists():
@@ -724,6 +729,7 @@ def trigger_workflow(
     job_id: str = "",
     max_height: int = 1080,
     no_whisper: bool = True,
+    target_folder: str = "",
 ) -> None:
     url = f"https://api.github.com/repos/{repo}/actions/workflows/{workflow}/dispatches"
     inputs: Dict[str, Any] = {
@@ -732,6 +738,7 @@ def trigger_workflow(
         "timestamps": timestamps,
         "subfolder_per_video": bool(subfolder_per_video),
         "channel_id": channel_id,
+        "target_folder": target_folder,
         "job_id": job_id,
         "max_height": str(max_height if max_height > 0 else 1080),
         "no_whisper": bool(no_whisper),
@@ -1093,6 +1100,148 @@ def sync_cookies_to_github(
     return all(repo_hashes.get(r) == cookies_hash for r in target_repos)
 
 
+def _resolve_target_folder_slug(channel_id: str = "", dest_dir: Optional[Path] = None) -> str:
+    raw = ""
+    if dest_dir is not None and dest_dir.name.strip():
+        raw = dest_dir.name.strip()
+    elif channel_id:
+        cq_path = BASE_DIR.parent / "costome thumbnial" / "yt-studio-bot" / "channel_queues.json"
+        if cq_path.exists():
+            try:
+                out_f = str(json.loads(cq_path.read_text(encoding="utf-8")).get("queues", {}).get(channel_id, {}).get("output_folder", "")).strip()
+                if out_f:
+                    raw = Path(out_f).name
+            except Exception:
+                pass
+    raw = raw or channel_id or "default"
+    if b2_storage is not None:
+        return b2_storage.sanitize_folder_slug(raw)
+    return re.sub(r"[^a-zA-Z0-9_-]+", "_", raw.lower()).strip("_-") or "default"
+
+
+def _match_queue_folder_by_slug(queues: Dict[str, Any], target_folder: str) -> Optional[Tuple[str, Path]]:
+    slug = (
+        b2_storage.sanitize_folder_slug(target_folder)
+        if b2_storage is not None
+        else re.sub(r"[^a-zA-Z0-9_-]+", "_", (target_folder or "").lower()).strip("_-")
+    )
+    if not slug:
+        return None
+    for q_id, q_info in queues.items():
+        out_f = str((q_info or {}).get("output_folder", "")).strip()
+        if not out_f:
+            continue
+        p = Path(out_f).expanduser()
+        p_slug = (
+            b2_storage.sanitize_folder_slug(p.name)
+            if b2_storage is not None
+            else re.sub(r"[^a-zA-Z0-9_-]+", "_", p.name.lower()).strip("_-")
+        )
+        if p_slug == slug or q_id.lower() == slug:
+            return q_id, p
+    return None
+
+
+def _download_b2_prefix_with_marker(
+    prefix: str,
+    dest_dir: Path,
+    *,
+    run_id: int = 0,
+    log_fn: Optional[Callable[[str], None]] = None,
+) -> int:
+    if b2_storage is None or not b2_storage.is_configured():
+        return 0
+    dest_dir.mkdir(parents=True, exist_ok=True)
+    prog_file = dest_dir / f".cloud_clips_{run_id}.progress.json" if run_id else None
+    last_write = [0.0]
+
+    def _on_prog(done: int, total: int, fname: str) -> None:
+        now = time.time()
+        if prog_file and (now - last_write[0] >= 2.0 or (total > 0 and done >= total)):
+            last_write[0] = now
+            try:
+                prog_file.write_text(
+                    json.dumps({"status": "downloading", "done": done, "total": total, "file": fname, "source": "b2"}),
+                    encoding="utf-8",
+                )
+            except Exception:
+                pass
+
+    try:
+        if prog_file:
+            try:
+                prog_file.write_text(json.dumps({"status": "downloading", "source": "b2"}), encoding="utf-8")
+            except Exception:
+                pass
+        cnt, _ = b2_storage.download_prefix(prefix, dest_dir, delete_after=True, progress_cb=_on_prog)
+        if cnt > 0 and log_fn:
+            log_fn(f"[B2] Pulled {cnt} file(s) from {prefix} -> {dest_dir} (auto-deleted from B2)")
+        return cnt
+    finally:
+        if prog_file:
+            prog_file.unlink(missing_ok=True)
+
+
+def sync_b2_secrets_to_github(cfg: Optional[Dict[str, Any]] = None, force: bool = False) -> bool:
+    """
+    Encrypt and sync Backblaze B2 credentials from local `.storage_config.json`
+    into GitHub Actions secrets (`B2_KEY_ID`, `B2_APP_KEY`, `B2_BUCKET`,
+    `B2_ENDPOINT`, `B2_REGION`) so cloud workflows bypass the 500 MB artifact cap.
+    """
+    if os.environ.get("GITHUB_ACTIONS") or b2_storage is None:
+        return False
+    b2_cfg = b2_storage.load_b2_config()
+    if not b2_cfg:
+        return False
+
+    cfg = cfg if cfg is not None else load_cloud_config()
+    token = os.environ.get("GITHUB_TOKEN", "").strip() or str(cfg.get("github_token", "")).strip()
+    repo = str(cfg.get("repo", DEFAULT_REPO)).strip()
+    if not token or not repo:
+        return False
+
+    secrets_map = {
+        "B2_KEY_ID": str(b2_cfg["access_key_id"]).strip(),
+        "B2_APP_KEY": str(b2_cfg["secret_access_key"]).strip(),
+        "B2_BUCKET": str(b2_cfg["bucket"]).strip(),
+        "B2_ENDPOINT": str(b2_cfg["endpoint"]).strip(),
+        "B2_REGION": str(b2_cfg.get("region") or "us-east-1").strip(),
+    }
+    digest = hashlib.sha256(json.dumps(secrets_map, sort_keys=True).encode("utf-8")).hexdigest()
+    cached = cfg.get("last_b2_secrets_hashes") if isinstance(cfg.get("last_b2_secrets_hashes"), dict) else {}
+    if not force and cached.get(repo) == digest:
+        return True
+
+    try:
+        from nacl import encoding, public
+    except ImportError:
+        print("[CloudRunner] PyNaCl is required for auto B2 secret sync.", flush=True)
+        return False
+
+    try:
+        key_url = f"https://api.github.com/repos/{repo}/actions/secrets/public-key"
+        key_data = json.loads(_gh_request(key_url, token).decode("utf-8"))
+        pub_key = public.PublicKey(key_data["key"].encode("utf-8"), encoding.Base64Encoder())
+        sealed_box = public.SealedBox(pub_key)
+        for name, val in secrets_map.items():
+            enc_b64 = base64.b64encode(sealed_box.encrypt(val.encode("utf-8"))).decode("utf-8")
+            put_url = f"https://api.github.com/repos/{repo}/actions/secrets/{name}"
+            _gh_request(
+                put_url,
+                token,
+                method="PUT",
+                body={"encrypted_value": enc_b64, "key_id": key_data["key_id"]},
+            )
+        cached[repo] = digest
+        cfg["last_b2_secrets_hashes"] = cached
+        save_cloud_config(cfg)
+        print(f"[CloudRunner] Synced Backblaze B2 secrets -> {repo}.", flush=True)
+        return True
+    except Exception as exc:
+        print(f"[CloudRunner] B2 secret sync warning for {repo}: {exc}", flush=True)
+        return False
+
+
 def is_cloud_clipper_enabled() -> bool:
     """True when AutoHub/pipeline clipping should run on GitHub Actions instead of local CPU."""
     if os.environ.get("GITHUB_ACTIONS"):
@@ -1399,8 +1548,10 @@ def _run_single_cloud_video(
 
     for attempt in range(1, max_retries + 1):
         job_id = f"{re.sub(r'[^a-zA-Z0-9_-]+', '', channel_id) or 'ch'}-{uuid.uuid4().hex[:8]}"
+        target_folder = _resolve_target_folder_slug(channel_id, dest_dir)
+        b2_prefix = f"clips/{target_folder}/{job_id}/"
         art_name = f"{ARTIFACT_NAME}-{job_id}"
-        log_fn(f"[Cloud] [{label}] Dispatching runner (attempt {attempt}/{max_retries}, job={job_id})...")
+        log_fn(f"[Cloud] [{label}] Dispatching runner (attempt {attempt}/{max_retries}, folder={target_folder}, job={job_id})...")
 
         existing_ids: Set[int] = set()
         try:
@@ -1423,6 +1574,7 @@ def _run_single_cloud_video(
                 job_id=job_id,
                 max_height=max_height,
                 no_whisper=True,
+                target_folder=target_folder,
             )
         except urllib.error.HTTPError as e:
             err_body = e.read().decode("utf-8", errors="replace")
@@ -1469,6 +1621,8 @@ def _run_single_cloud_video(
             run_id,
             job_id=job_id,
             channel_id=channel_id,
+            target_folder=target_folder,
+            b2_prefix=b2_prefix,
             video_url=url,
             video_title=title,
             attempt=attempt,
@@ -1495,24 +1649,34 @@ def _run_single_cloud_video(
                 break
             time.sleep(12)
 
+        extracted = 0
         try:
-            extracted = download_and_extract_artifact(repo, run_id, token, dest_dir, artifact_name=art_name)
-        except Exception as dl_exc:
+            extracted = _download_b2_prefix_with_marker(b2_prefix, dest_dir, run_id=run_id, log_fn=log_fn)
+        except Exception as b2_exc:
+            log_fn(f"[Cloud] [{label}] B2 pull warning: {b2_exc}; trying artifact fallback...")
             extracted = 0
-            last_err = f"Download/unzip failed: {dl_exc}"
-            log_fn(f"[Cloud] [{label}] {last_err}")
+
+        if extracted == 0:
+            try:
+                extracted = download_and_extract_artifact(repo, run_id, token, dest_dir, artifact_name=art_name)
+            except Exception as dl_exc:
+                extracted = 0
+                last_err = f"Download/unzip failed: {dl_exc}"
+                log_fn(f"[Cloud] [{label}] {last_err}")
 
         if conclusion == "success" and extracted == 0:
-            # The cloud clip already SUCCEEDED and is stored on GitHub (7 days).
-            # Never waste a re-clip when only the local download/unzip failed (e.g. Mac sleep).
-            log_fn(f"[Cloud] [{label}] Retrying fresh artifact download for already-completed Run #{run_id} (no re-clip)...")
+            # The cloud clip already SUCCEEDED (stored in B2 or GitHub artifact).
+            # Never waste a re-clip when only the local download failed (e.g. Mac sleep).
+            log_fn(f"[Cloud] [{label}] Retrying fresh download for already-completed Run #{run_id} (no re-clip)...")
             try:
-                extracted = download_and_extract_artifact(
-                    repo, run_id, token, dest_dir, artifact_name=art_name, force_fresh=True
-                )
+                extracted = _download_b2_prefix_with_marker(b2_prefix, dest_dir, run_id=run_id, log_fn=log_fn)
+                if extracted == 0:
+                    extracted = download_and_extract_artifact(
+                        repo, run_id, token, dest_dir, artifact_name=art_name, force_fresh=True
+                    )
             except Exception as dl_exc2:
                 extracted = 0
-                last_err = f"Stored on GitHub Run #{run_id} (download retry failed: {dl_exc2})"
+                last_err = f"Stored on cloud Run #{run_id} (download retry failed: {dl_exc2})"
                 log_fn(f"[Cloud] [{label}] {last_err}")
 
         if conclusion == "success" and extracted > 0:
@@ -1584,8 +1748,9 @@ def dispatch_and_collect_cloud_videos(
     if not valid_items:
         return {"ok": True, "completed": 0, "failed": 0, "extracted_total": 0, "results": [], "yt_auth_issue": False}
 
-    # Always ensure latest local cookies.txt is synced before launching runners
+    # Always ensure latest local cookies.txt & B2 secrets are synced before launching runners
     sync_cookies_to_github(cfg)
+    sync_b2_secrets_to_github(cfg)
     log_fn(
         f"[CloudClipper] Launching {len(valid_items)} parallel GitHub runner(s) "
         f"(max {eff_max_height}p, no Whisper, retries={eff_retries}) -> {dest_dir}"
@@ -1706,15 +1871,18 @@ def download_via_github(
                 pass
 
     wf = "cloud_download.yml"
-    # Auto-sync local cookies.txt -> GitHub secret whenever it changes
+    job_id = f"dl-{uuid.uuid4().hex[:10]}"
+    b2_dl_prefix = f"downloads/{job_id}/"
+    # Auto-sync local cookies.txt & B2 secrets whenever changed
     sync_cookies_to_github(cfg)
+    sync_b2_secrets_to_github(cfg)
     existing_ids: Set[int] = set()
     try:
         existing_ids = {int(r.get("id", 0) or 0) for r in _list_recent_runs(repo, wf, token, per_page=15)}
     except Exception:
         pass
     started_at = time.time()
-    _report("downloading", 5.0, f"Starting GitHub Actions ({mode_clean})...")
+    _report("downloading", 5.0, f"Starting GitHub Actions ({mode_clean}, {job_id})...")
     _gh_request(
         f"https://api.github.com/repos/{repo}/actions/workflows/{wf}/dispatches",
         token,
@@ -1723,6 +1891,7 @@ def download_via_github(
             "ref": ref,
             "inputs": {
                 "video_url": url,
+                "job_id": job_id,
                 "mode": mode_clean,
                 "quality": quality_clean,
                 "extract_captions": bool(extract_captions),
@@ -1737,6 +1906,18 @@ def download_via_github(
         if cancel_check and cancel_check():
             return None
         time.sleep(3)
+        try:
+            recent = _list_recent_runs(repo, wf, token, per_page=20)
+            matched = next(
+                (r for r in recent if job_id in str(r.get("display_title", "") or r.get("name", ""))),
+                None,
+            )
+            if matched and int(matched.get("id", 0) or 0) not in existing_ids:
+                _claim_run_id(repo, wf, int(matched["id"]))
+                run = matched
+                break
+        except Exception:
+            pass
         run = find_latest_run(
             repo,
             wf,
@@ -1766,6 +1947,40 @@ def download_via_github(
                 raise RuntimeError(f"GitHub Actions download failed ({conclusion}). Check run #{run_id}.")
             break
         time.sleep(8)
+
+    # Primary path: pull directly from Backblaze B2 (bypasses 500 MB GitHub artifact cap)
+    if b2_storage is not None and b2_storage.is_configured():
+        try:
+            _report("downloading", 80.0, "Pulling download from Backblaze B2...")
+            def _on_b2_prog(done: int, total: int, fname: str) -> None:
+                done_mb = done / (1024 * 1024)
+                if total > 0:
+                    pct = 80.0 + min(max(done / total, 0.0), 1.0) * 18.0
+                    tot_mb = total / (1024 * 1024)
+                    _report("downloading", pct, f"Downloading from B2: {done_mb:.1f}/{tot_mb:.1f} MB ({fname})", speed="Backblaze B2", eta=f"{done_mb:.0f}/{tot_mb:.0f} MB")
+                else:
+                    _report("downloading", 85.0, f"Downloading from B2: {done_mb:.1f} MB", speed="Backblaze B2")
+            extracted, b2_meta = b2_storage.download_prefix(
+                b2_dl_prefix,
+                dest_dir,
+                delete_after=True,
+                progress_cb=_on_b2_prog,
+            )
+            if extracted > 0:
+                v_name = str(b2_meta.get("video_file", "") or "")
+                v_path = dest_dir / v_name if v_name else None
+                if v_path and v_path.exists():
+                    c_name = str(b2_meta.get("caption_file", "") or "")
+                    t_name = str(b2_meta.get("thumbnail_file", "") or "")
+                    _report("done", 100.0, "Ready")
+                    return {
+                        "video_path": str(v_path),
+                        "caption_path": str(dest_dir / c_name) if c_name and (dest_dir / c_name).exists() else "",
+                        "thumbnail_path": str(dest_dir / t_name) if t_name and (dest_dir / t_name).exists() else "",
+                        "video_title": str(b2_meta.get("video_title") or v_path.stem),
+                    }
+        except Exception as b2_exc:
+            print(f"[CloudRunner] B2 download pull warning ({job_id}): {b2_exc}; trying GitHub Artifact fallback...", flush=True)
 
     _report("downloading", 80.0, "Fetching ZIP from GitHub...")
     art_data = json.loads(
@@ -1868,12 +2083,15 @@ def dispatch_cloud_videos_only(
         return {"ok": True, "dispatched": 0, "runs": []}
 
     sync_cookies_to_github(cfg)
+    sync_b2_secrets_to_github(cfg)
+    target_folder = _resolve_target_folder_slug(channel_id)
     dispatched: list[Dict[str, Any]] = []
     for it in valid_items:
         url = str(it.get("url", "")).strip()
         title = str(it.get("title") or url).strip()
         ts = str(it.get("timestamps", "")).strip()
         job_id = f"{re.sub(r'[^a-zA-Z0-9_-]+', '', channel_id) or 'ch'}-{uuid.uuid4().hex[:8]}"
+        b2_prefix = f"clips/{target_folder}/{job_id}/"
         existing_ids: Set[int] = set()
         try:
             existing_ids = {int(r.get("id", 0) or 0) for r in _list_recent_runs(repo, workflow, token, per_page=30)}
@@ -1893,6 +2111,7 @@ def dispatch_cloud_videos_only(
             job_id=job_id,
             max_height=eff_max_height,
             no_whisper=True,
+            target_folder=target_folder,
         )
         run = None
         for _ in range(15):
@@ -1915,6 +2134,8 @@ def dispatch_cloud_videos_only(
                 rid,
                 job_id=job_id,
                 channel_id=channel_id,
+                target_folder=target_folder,
+                b2_prefix=b2_prefix,
                 video_url=url,
                 video_title=title,
                 attempt=1,
@@ -1965,12 +2186,84 @@ def collect_pending_cloud_artifacts(
     recent_runs = _list_recent_runs(repo, workflow, token, per_page=50)
     collected: list[Dict[str, Any]] = []
     default_dest = resolve_local_output_dir(cfg)
+    collected_run_ids: Set[int] = set()
+
+    # 1. Primary path: collect finished clip folders from Backblaze B2 (`clips/<target_folder>/<job_id>/`)
+    if b2_storage is not None and b2_storage.is_configured():
+        try:
+            for manifest in b2_storage.list_manifests("clips/"):
+                m_meta = manifest.get("meta") if isinstance(manifest.get("meta"), dict) else {}
+                rid = int(m_meta.get("run_id") or 0)
+                prefix = str(manifest.get("prefix") or "")
+                if not prefix:
+                    continue
+                r_ch = str(m_meta.get("channel_id") or meta_map.get(rid, {}).get("channel_id") or "")
+                target_folder = str(m_meta.get("target_folder") or meta_map.get(rid, {}).get("target_folder") or "")
+                if channel_id and r_ch and r_ch != channel_id:
+                    continue
+                if dest_dir_override:
+                    out_dir = Path(dest_dir_override).expanduser()
+                elif r_ch and queues.get(r_ch, {}).get("output_folder"):
+                    out_dir = Path(queues[r_ch]["output_folder"]).expanduser()
+                else:
+                    matched = _match_queue_folder_by_slug(queues, target_folder)
+                    if matched:
+                        r_ch = r_ch or matched[0]
+                        out_dir = matched[1]
+                    else:
+                        out_dir = default_dest
+                out_dir.mkdir(parents=True, exist_ok=True)
+                label = _short_video_label(str(m_meta.get("video_title") or prefix))
+                log_fn(f"[Collect/B2] Pulling '{label}' from {prefix} -> {out_dir}")
+                try:
+                    cnt = _download_b2_prefix_with_marker(prefix, out_dir, run_id=rid, log_fn=log_fn)
+                except Exception as exc:
+                    log_fn(f"[Collect/B2] ERROR collecting {prefix}: {exc}")
+                    collected.append({"run_id": rid, "ok": False, "extracted": 0, "error": str(exc)})
+                    continue
+                if cnt > 0:
+                    if rid:
+                        collected_run_ids.add(rid)
+                        _record_run_state(rid, status="completed", conclusion="success", extracted=cnt, error_summary="", b2_prefix=prefix, target_folder=target_folder)
+                    v_url = str(m_meta.get("video_url") or meta_map.get(rid, {}).get("video_url") or "").strip()
+                    if v_url and r_ch and cq_path.exists():
+                        lock_path = cq_path.parent / ".channel_queues.lock"
+                        try:
+                            with lock_path.open("a+", encoding="utf-8") as lf:
+                                fcntl.flock(lf.fileno(), fcntl.LOCK_EX)
+                                try:
+                                    doc = json.loads(cq_path.read_text(encoding="utf-8"))
+                                    changed = False
+                                    for it in doc.get("queues", {}).get(r_ch, {}).get("items", []):
+                                        if str(it.get("url", "")).strip() == v_url and it.get("status") != "clipped":
+                                            it["status"] = "clipped"
+                                            changed = True
+                                    if changed:
+                                        fd, tmp_name = tempfile.mkstemp(prefix=".cq_", suffix=".tmp", dir=str(cq_path.parent))
+                                        try:
+                                            with os.fdopen(fd, "w", encoding="utf-8") as tf:
+                                                json.dump(doc, tf, indent=2, ensure_ascii=False)
+                                            os.replace(tmp_name, cq_path)
+                                        except BaseException:
+                                            try:
+                                                os.unlink(tmp_name)
+                                            except OSError:
+                                                pass
+                                            raise
+                                finally:
+                                    fcntl.flock(lf.fileno(), fcntl.LOCK_UN)
+                        except Exception:
+                            pass
+                    log_fn(f"[Collect/B2] OK — {cnt} file(s) -> {out_dir}")
+                    collected.append({"run_id": rid, "ok": True, "extracted": cnt, "title": label})
+        except Exception as b2_scan_exc:
+            log_fn(f"[Collect/B2] Scan warning: {b2_scan_exc}")
 
     for run in recent_runs:
         if run.get("status") != "completed" or run.get("conclusion") != "success":
             continue
         rid = int(run.get("id", 0) or 0)
-        if not rid:
+        if not rid or rid in collected_run_ids:
             continue
         meta = meta_map.get(rid, {})
         if int(meta.get("extracted", 0) or 0) > 0:

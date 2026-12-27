@@ -23,6 +23,7 @@ from urllib.parse import quote
 import requests
 
 from .base import UploadItem, UploadResult
+from . import storage_pool
 
 DEFAULT_TIMEOUT = 180
 
@@ -266,26 +267,20 @@ def upload_dailymotion(item: UploadItem, cfg: dict[str, Any]) -> UploadResult:
     )
 
 
-def upload_threads_api(item: UploadItem, cfg: dict[str, Any]) -> UploadResult:
-    """Upload a video to Threads via official Graph API (requires public video URL)."""
-    user_id = str(cfg.get("user_id", "")).strip()
-    access_token = str(cfg.get("access_token", "")).strip()
-    base_url = str(cfg.get("public_video_base_url", "")).rstrip("/")
-    if not (user_id and access_token and base_url):
-        return UploadResult(
-            ok=False,
-            platform="threads",
-            method="api",
-            error="Threads API requires user_id, access_token, and public_video_base_url.",
-        )
-
-    video_url = f"{base_url}/{quote(item.video_path.name)}"
+def _publish_threads_video_url(
+    *,
+    user_id: str,
+    access_token: str,
+    video_url: str,
+    caption: str,
+    via_label: str = "Graph API",
+) -> UploadResult:
     c_resp = requests.post(
         f"https://graph.threads.net/v1.0/{user_id}/threads",
         data={
             "media_type": "VIDEO",
             "video_url": video_url,
-            "text": item.caption[:500],
+            "text": caption[:500],
             "access_token": access_token,
         },
         timeout=60,
@@ -301,8 +296,10 @@ def upload_threads_api(item: UploadItem, cfg: dict[str, Any]) -> UploadResult:
     if not creation_id:
         return UploadResult(ok=False, platform="threads", method="api", error="Missing creation_id from Threads.")
 
-    # Poll briefly until video finishes processing
-    for _ in range(18):
+    # Poll until Meta finishes fetching & processing the video
+    finished = False
+    last_status = ""
+    for _ in range(36):
         st = requests.get(
             f"https://graph.threads.net/v1.0/{creation_id}",
             params={"fields": "status,error_message", "access_token": access_token},
@@ -311,7 +308,9 @@ def upload_threads_api(item: UploadItem, cfg: dict[str, Any]) -> UploadResult:
         if st.ok:
             sdata = st.json()
             status = str(sdata.get("status", "")).upper()
+            last_status = status
             if status == "FINISHED":
+                finished = True
                 break
             if status in ("ERROR", "EXPIRED"):
                 return UploadResult(
@@ -321,6 +320,14 @@ def upload_threads_api(item: UploadItem, cfg: dict[str, Any]) -> UploadResult:
                     error=f"Threads processing failed: {sdata.get('error_message', status)}",
                 )
         time.sleep(5)
+
+    if not finished:
+        return UploadResult(
+            ok=False,
+            platform="threads",
+            method="api",
+            error=f"Threads video processing timed out (last status: {last_status or 'unknown'}).",
+        )
 
     pub = requests.post(
         f"https://graph.threads.net/v1.0/{user_id}/threads_publish",
@@ -339,9 +346,65 @@ def upload_threads_api(item: UploadItem, cfg: dict[str, Any]) -> UploadResult:
         ok=True,
         platform="threads",
         method="api",
-        message="Uploaded to Threads via Graph API",
+        message=f"Uploaded to Threads via {via_label}",
         remote_id=post_id,
     )
+
+
+def upload_threads_api(item: UploadItem, cfg: dict[str, Any]) -> UploadResult:
+    """
+    Upload a video to Threads via official Graph API.
+    Uses `public_video_base_url` if set; otherwise auto-stages via `storage_pool`
+    (Backblaze B2 / S3-compatible) with a temporary signed URL and auto-deletes after publish.
+    """
+    user_id = str(cfg.get("user_id", "")).strip()
+    access_token = str(cfg.get("access_token", "")).strip()
+    base_url = str(cfg.get("public_video_base_url", "")).rstrip("/")
+    if not (user_id and access_token):
+        return UploadResult(
+            ok=False,
+            platform="threads",
+            method="api",
+            error="Threads API requires user_id and access_token.",
+        )
+
+    if base_url:
+        video_url = f"{base_url}/{quote(item.video_path.name)}"
+        return _publish_threads_video_url(
+            user_id=user_id,
+            access_token=access_token,
+            video_url=video_url,
+            caption=item.caption,
+            via_label="Graph API",
+        )
+
+    if not storage_pool.is_configured():
+        return UploadResult(
+            ok=False,
+            platform="threads",
+            method="api",
+            error="Threads API needs public_video_base_url or a configured .storage_config.json bucket.",
+        )
+
+    try:
+        with storage_pool.staged_public_url(
+            item.video_path,
+            tag=f"threads_{item.niche_id or 'clip'}",
+        ) as (signed_url, stored):
+            return _publish_threads_video_url(
+                user_id=user_id,
+                access_token=access_token,
+                video_url=signed_url,
+                caption=item.caption,
+                via_label=f"Graph API ({stored.provider_id} temp stage)",
+            )
+    except Exception as exc:
+        return UploadResult(
+            ok=False,
+            platform="threads",
+            method="api",
+            error=f"Threads storage staging failed: {exc}",
+        )
 
 
 def upload_linkedin_api(item: UploadItem, cfg: dict[str, Any]) -> UploadResult:

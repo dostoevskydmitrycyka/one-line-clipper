@@ -36,7 +36,7 @@ from niche_manager import (
     record_upload_attempt,
     write_progress,
 )
-from platform_uploaders import ALL_PLATFORM_IDS
+from platform_uploaders import ALL_PLATFORM_IDS, storage_pool
 from platform_uploaders.api_uploaders import API_UPLOADER_MAP
 from platform_uploaders.base import (
     UploadItem,
@@ -62,7 +62,8 @@ def _log(msg: str) -> None:
 
 def _has_api_credentials(platform_id: str, pcfg: dict[str, Any]) -> bool:
     if platform_id == "threads":
-        return bool(pcfg.get("user_id") and pcfg.get("access_token") and pcfg.get("public_video_base_url"))
+        has_host = bool(pcfg.get("public_video_base_url")) or storage_pool.is_configured()
+        return bool(pcfg.get("user_id") and pcfg.get("access_token") and has_host)
     if platform_id == "linkedin":
         return bool(pcfg.get("access_token") and pcfg.get("author_urn"))
     if platform_id == "pinterest":
@@ -210,7 +211,98 @@ def run_orchestrator(
                 write_progress(progress)
                 continue
 
-            # 1. Run existing YouTube / Meta (IG+FB) batch runners once per niche
+            # 1. Per-clip fan-out FIRST (so YouTube/Meta shared_delete never removes clips before API/browser fan-out finishes)
+            fanout_pids = [pid for pid in enabled_pids if pid not in ("youtube", "meta")]
+            if fanout_pids:
+                if not folder or not folder.exists():
+                    err = f"Video folder missing: {folder_str or '(empty)'}"
+                    _log(f"[{nid}] {err}")
+                    progress["errors"].append({"niche": nid, "clip": "", "platform": "all", "error": err})
+                else:
+                    limit = max_clips_override if max_clips_override is not None else int(ncfg.get("max_clips_per_run", 10))
+                    clips = list_clips_in_folder(folder, sort_order=str(ncfg.get("sort_order", "oldest_first")))[:limit]
+                    _log(f"[{nid}] Found {len(clips)} clip(s) -> fanning out to {fanout_pids}")
+
+                    delay_plat = max(0.0, float(ncfg.get("delay_between_platforms_sec", 4.0)))
+                    delay_clip = max(0.0, float(ncfg.get("delay_between_clips_sec", 8.0)))
+
+                    for clip_idx, clip_path in enumerate(clips):
+                        progress["current_clip"] = clip_path.name
+                        item = UploadItem(
+                            video_path=clip_path,
+                            title=clean_title_from_filename(clip_path),
+                            description=str(ncfg.get("default_description", "")),
+                            niche_id=nid,
+                            niche_name=str(ncfg.get("name", nid)),
+                        )
+
+                        for pid in fanout_pids:
+                            progress["current_platform"] = pid
+                            write_progress(progress)
+
+                            prev = get_clip_platform_status(ledger, nid, clip_path.name, pid)
+                            if prev and prev.get("status") == "uploaded":
+                                progress["skipped"] += 1
+                                continue
+                            if retry_failed and (not prev or prev.get("status") != "failed"):
+                                progress["skipped"] += 1
+                                continue
+
+                            attempt_res: UploadResult | None = None
+                            tries = 1 if dry_run else (max_retries + 1)
+                            for attempt_no in range(1, tries + 1):
+                                attempt_res = dispatch_single_upload(
+                                    pid,
+                                    item,
+                                    platforms_cfg.get(pid, {}),
+                                    headless=headless,
+                                    browser_channel=browser_channel,
+                                    dry_run=dry_run,
+                                )
+                                if attempt_res.ok:
+                                    break
+                                if attempt_no < tries:
+                                    wait_s = retry_backoff * attempt_no
+                                    _log(f"[{nid}] {clip_path.name} -> {pid} failed (try {attempt_no}/{tries}), retrying in {wait_s}s...")
+                                    time.sleep(wait_s)
+
+                            assert attempt_res is not None
+                            if not dry_run:
+                                record_upload_attempt(
+                                    niche_id=nid,
+                                    clip_name=clip_path.name,
+                                    platform_id=pid,
+                                    ok=attempt_res.ok,
+                                    method=attempt_res.method,
+                                    message=attempt_res.message,
+                                    error=attempt_res.error,
+                                    post_url=attempt_res.post_url,
+                                    remote_id=attempt_res.remote_id,
+                                    duration_seconds=attempt_res.duration_seconds,
+                                )
+
+                            if attempt_res.ok:
+                                progress["uploaded"] += 1
+                                _log(f"[{nid}] {clip_path.name} -> {pid}: OK ({attempt_res.method})")
+                            else:
+                                progress["failed"] += 1
+                                progress["errors"].append(
+                                    {
+                                        "niche": nid,
+                                        "clip": clip_path.name,
+                                        "platform": pid,
+                                        "error": attempt_res.error[:240],
+                                    }
+                                )
+                                _log(f"[{nid}] {clip_path.name} -> {pid}: FAILED -> {attempt_res.error}")
+
+                            if delay_plat > 0 and not dry_run:
+                                time.sleep(delay_plat)
+
+                        if delay_clip > 0 and clip_idx + 1 < len(clips) and not dry_run:
+                            time.sleep(delay_clip)
+
+            # 2. Run existing YouTube / Meta (IG+FB) batch runners LAST (safe with shared_delete)
             for existing_pid in ("youtube", "meta"):
                 if existing_pid not in enabled_pids:
                     continue
@@ -239,104 +331,6 @@ def run_orchestrator(
                         {"niche": nid, "clip": "(batch)", "platform": existing_pid, "error": res.error}
                     )
                     _log(f"[{nid}] {existing_pid}: FAILED -> {res.error}")
-
-            # 2. Per-clip fan-out for all other platforms
-            fanout_pids = [pid for pid in enabled_pids if pid not in ("youtube", "meta")]
-            if not fanout_pids:
-                progress["completed_niches"] += 1
-                write_progress(progress)
-                continue
-
-            if not folder or not folder.exists():
-                err = f"Video folder missing: {folder_str or '(empty)'}"
-                _log(f"[{nid}] {err}")
-                progress["errors"].append({"niche": nid, "clip": "", "platform": "all", "error": err})
-                progress["completed_niches"] += 1
-                write_progress(progress)
-                continue
-
-            limit = max_clips_override if max_clips_override is not None else int(ncfg.get("max_clips_per_run", 10))
-            clips = list_clips_in_folder(folder, sort_order=str(ncfg.get("sort_order", "oldest_first")))[:limit]
-            _log(f"[{nid}] Found {len(clips)} clip(s) -> fanning out to {fanout_pids}")
-
-            delay_plat = max(0.0, float(ncfg.get("delay_between_platforms_sec", 4.0)))
-            delay_clip = max(0.0, float(ncfg.get("delay_between_clips_sec", 8.0)))
-
-            for clip_idx, clip_path in enumerate(clips):
-                progress["current_clip"] = clip_path.name
-                item = UploadItem(
-                    video_path=clip_path,
-                    title=clean_title_from_filename(clip_path),
-                    description=str(ncfg.get("default_description", "")),
-                    niche_id=nid,
-                    niche_name=str(ncfg.get("name", nid)),
-                )
-
-                for pid in fanout_pids:
-                    progress["current_platform"] = pid
-                    write_progress(progress)
-
-                    prev = get_clip_platform_status(ledger, nid, clip_path.name, pid)
-                    if prev and prev.get("status") == "uploaded":
-                        progress["skipped"] += 1
-                        continue
-                    if retry_failed and (not prev or prev.get("status") != "failed"):
-                        progress["skipped"] += 1
-                        continue
-
-                    attempt_res: UploadResult | None = None
-                    tries = 1 if dry_run else (max_retries + 1)
-                    for attempt_no in range(1, tries + 1):
-                        attempt_res = dispatch_single_upload(
-                            pid,
-                            item,
-                            platforms_cfg.get(pid, {}),
-                            headless=headless,
-                            browser_channel=browser_channel,
-                            dry_run=dry_run,
-                        )
-                        if attempt_res.ok:
-                            break
-                        if attempt_no < tries:
-                            wait_s = retry_backoff * attempt_no
-                            _log(f"[{nid}] {clip_path.name} -> {pid} failed (try {attempt_no}/{tries}), retrying in {wait_s}s...")
-                            time.sleep(wait_s)
-
-                    assert attempt_res is not None
-                    if not dry_run:
-                        record_upload_attempt(
-                            niche_id=nid,
-                            clip_name=clip_path.name,
-                            platform_id=pid,
-                            ok=attempt_res.ok,
-                            method=attempt_res.method,
-                            message=attempt_res.message,
-                            error=attempt_res.error,
-                            post_url=attempt_res.post_url,
-                            remote_id=attempt_res.remote_id,
-                            duration_seconds=attempt_res.duration_seconds,
-                        )
-
-                    if attempt_res.ok:
-                        progress["uploaded"] += 1
-                        _log(f"[{nid}] {clip_path.name} -> {pid}: OK ({attempt_res.method})")
-                    else:
-                        progress["failed"] += 1
-                        progress["errors"].append(
-                            {
-                                "niche": nid,
-                                "clip": clip_path.name,
-                                "platform": pid,
-                                "error": attempt_res.error[:240],
-                            }
-                        )
-                        _log(f"[{nid}] {clip_path.name} -> {pid}: FAILED -> {attempt_res.error}")
-
-                    if delay_plat > 0 and not dry_run:
-                        time.sleep(delay_plat)
-
-                if delay_clip > 0 and clip_idx + 1 < len(clips) and not dry_run:
-                    time.sleep(delay_clip)
 
             progress["completed_niches"] += 1
             write_progress(progress)
