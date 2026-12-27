@@ -1030,7 +1030,21 @@ def sync_cookies_to_github(
         return False
 
     cookies_hash = hashlib.sha256(raw_cookies.encode("utf-8")).hexdigest()
-    if not force and cfg.get("last_cookies_hash") == cookies_hash:
+    primary_repo = str(cfg.get("repo", DEFAULT_REPO))
+    extra_repos = [
+        str(r).strip()
+        for r in (cfg.get("extra_cookie_repos") if isinstance(cfg.get("extra_cookie_repos"), list) else ["dostoevskydmitrycyka/sigma-edits"])
+        if str(r).strip() and str(r).strip() != primary_repo
+    ]
+    target_repos = [primary_repo] + extra_repos
+
+    repo_hashes = cfg.get("last_cookies_hashes") if isinstance(cfg.get("last_cookies_hashes"), dict) else {}
+    pending_repos = (
+        target_repos
+        if force
+        else [r for r in target_repos if repo_hashes.get(r) != cookies_hash or (r == primary_repo and cfg.get("last_cookies_hash") != cookies_hash)]
+    )
+    if not pending_repos:
         return True
 
     try:
@@ -1043,35 +1057,40 @@ def sync_cookies_to_github(
         )
         return False
 
-    repo = str(cfg.get("repo", DEFAULT_REPO))
-    key_url = f"https://api.github.com/repos/{repo}/actions/secrets/public-key"
-    try:
-        key_data = json.loads(_gh_request(key_url, token).decode("utf-8"))
-        pub_key = public.PublicKey(key_data["key"].encode("utf-8"), encoding.Base64Encoder())
-        sealed_box = public.SealedBox(pub_key)
-        encrypted_b64 = base64.b64encode(sealed_box.encrypt(raw_cookies.encode("utf-8"))).decode("utf-8")
+    any_ok = False
+    for repo in pending_repos:
+        key_url = f"https://api.github.com/repos/{repo}/actions/secrets/public-key"
+        try:
+            key_data = json.loads(_gh_request(key_url, token).decode("utf-8"))
+            pub_key = public.PublicKey(key_data["key"].encode("utf-8"), encoding.Base64Encoder())
+            sealed_box = public.SealedBox(pub_key)
+            encrypted_b64 = base64.b64encode(sealed_box.encrypt(raw_cookies.encode("utf-8"))).decode("utf-8")
 
-        put_url = f"https://api.github.com/repos/{repo}/actions/secrets/{secret_name}"
-        _gh_request(
-            put_url,
-            token,
-            method="PUT",
-            body={
-                "encrypted_value": encrypted_b64,
-                "key_id": key_data["key_id"],
-            },
-        )
-        cfg["last_cookies_hash"] = cookies_hash
+            put_url = f"https://api.github.com/repos/{repo}/actions/secrets/{secret_name}"
+            _gh_request(
+                put_url,
+                token,
+                method="PUT",
+                body={
+                    "encrypted_value": encrypted_b64,
+                    "key_id": key_data["key_id"],
+                },
+            )
+            repo_hashes[repo] = cookies_hash
+            if repo == primary_repo:
+                cfg["last_cookies_hash"] = cookies_hash
+            any_ok = True
+            print(f"[CloudRunner] Auto-synced updated cookies.txt -> {repo} secret '{secret_name}'.", flush=True)
+        except urllib.error.HTTPError as e:
+            err_body = e.read().decode("utf-8", errors="replace")
+            print(f"[CloudRunner] Cookie sync warning for {repo} (HTTP {e.code}): {err_body}", flush=True)
+        except Exception as exc:
+            print(f"[CloudRunner] Cookie sync warning for {repo}: {exc}", flush=True)
+
+    if any_ok:
+        cfg["last_cookies_hashes"] = repo_hashes
         save_cloud_config(cfg)
-        print(f"[CloudRunner] Auto-synced updated cookies.txt -> GitHub secret '{secret_name}'.", flush=True)
-        return True
-    except urllib.error.HTTPError as e:
-        err_body = e.read().decode("utf-8", errors="replace")
-        print(f"[CloudRunner] Cookie sync warning (HTTP {e.code}): {err_body}", flush=True)
-        return False
-    except Exception as exc:
-        print(f"[CloudRunner] Cookie sync warning: {exc}", flush=True)
-        return False
+    return all(repo_hashes.get(r) == cookies_hash for r in target_repos)
 
 
 def is_cloud_clipper_enabled() -> bool:

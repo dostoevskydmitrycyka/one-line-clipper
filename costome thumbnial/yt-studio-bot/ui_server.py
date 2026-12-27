@@ -2442,20 +2442,31 @@ class DashboardHandler(BaseHTTPRequestHandler):
                     repo = str(ccfg.get("repo") or repo)
                     tok = os.environ.get("GITHUB_TOKEN", "").strip() or str(ccfg.get("github_token", "")).strip()
                     if tok:
-                        raw_runs = cloud_runner._list_recent_runs(repo, "sigma_fan_clipper.yml", tok, per_page=8)
-                        recent_runs = [
-                            {
-                                "id": r.get("id"),
-                                "run_number": r.get("run_number"),
-                                "name": r.get("name"),
-                                "display_title": r.get("display_title"),
-                                "status": r.get("status"),
-                                "conclusion": r.get("conclusion"),
-                                "created_at": r.get("created_at"),
-                                "html_url": r.get("html_url"),
-                            }
-                            for r in raw_runs
-                        ]
+                        for wf_repo, wf_file in (
+                            (repo, "sigma_fan_clipper.yml"),
+                            ("dostoevskydmitrycyka/sigma-edits", "sigma-clipper.yml"),
+                        ):
+                            try:
+                                raw_runs = cloud_runner._list_recent_runs(wf_repo, wf_file, tok, per_page=5)
+                                for r in raw_runs:
+                                    recent_runs.append(
+                                        {
+                                            "id": r.get("id"),
+                                            "run_number": r.get("run_number"),
+                                            "repo": wf_repo,
+                                            "workflow": wf_file,
+                                            "name": r.get("name"),
+                                            "display_title": r.get("display_title"),
+                                            "status": r.get("status"),
+                                            "conclusion": r.get("conclusion"),
+                                            "created_at": r.get("created_at"),
+                                            "html_url": r.get("html_url"),
+                                        }
+                                    )
+                            except Exception:
+                                pass
+                        recent_runs.sort(key=lambda x: str(x.get("created_at") or ""), reverse=True)
+                        recent_runs = recent_runs[:10]
                 except Exception as exc:
                     runs_error = str(exc)
 
@@ -2560,6 +2571,27 @@ class DashboardHandler(BaseHTTPRequestHandler):
         try:
             data = self._read_json_body()
 
+            if parsed.path == "/api/fan/sync-cookies":
+                repo_root = BASE_DIR.parent.parent
+                mycliper_dir = repo_root / "mycliper"
+                if str(mycliper_dir) not in sys.path:
+                    sys.path.insert(0, str(mycliper_dir))
+                import cloud_runner
+                ccfg = cloud_runner.load_cloud_config()
+                ok = bool(cloud_runner.sync_cookies_to_github(ccfg, force=True))
+                self._send_json(
+                    HTTPStatus.OK if ok else HTTPStatus.BAD_REQUEST,
+                    {
+                        "ok": ok,
+                        "message": (
+                            "Synced YT_COOKIES_TXT secret to BOTH one-line-clipper and sigma-edits!"
+                            if ok
+                            else "Cookie sync partially failed — check MyCliper cookies.txt, PyNaCl, and GitHub token."
+                        ),
+                    },
+                )
+                return
+
             if parsed.path == "/api/fan/run":
                 repo_root = BASE_DIR.parent.parent
                 mycliper_dir = repo_root / "mycliper"
@@ -2567,7 +2599,13 @@ class DashboardHandler(BaseHTTPRequestHandler):
                     sys.path.insert(0, str(mycliper_dir))
                 import cloud_runner
                 ccfg = cloud_runner.load_cloud_config()
-                repo = str(ccfg.get("repo") or "dostoevskydmitrycyka/one-line-clipper")
+                target_choice = str(data.get("target_repo") or "one-line-clipper").strip()
+                if target_choice == "sigma-edits":
+                    repo = "dostoevskydmitrycyka/sigma-edits"
+                    wf_file = "sigma-clipper.yml"
+                else:
+                    repo = str(ccfg.get("repo") or "dostoevskydmitrycyka/one-line-clipper")
+                    wf_file = "sigma_fan_clipper.yml"
                 tok = os.environ.get("GITHUB_TOKEN", "").strip() or str(ccfg.get("github_token", "")).strip()
                 if not tok:
                     self._send_json(HTTPStatus.BAD_REQUEST, {"ok": False, "message": "No GitHub token in mycliper/.github_cloud_config.json."})
@@ -2581,7 +2619,7 @@ class DashboardHandler(BaseHTTPRequestHandler):
                     "music": str(data.get("music") or ""),
                 }
                 cloud_runner._gh_request(
-                    f"https://api.github.com/repos/{repo}/actions/workflows/sigma_fan_clipper.yml/dispatches",
+                    f"https://api.github.com/repos/{repo}/actions/workflows/{wf_file}/dispatches",
                     tok,
                     method="POST",
                     body={"ref": "main", "inputs": inputs},
@@ -2590,7 +2628,7 @@ class DashboardHandler(BaseHTTPRequestHandler):
                     HTTPStatus.OK,
                     {
                         "ok": True,
-                        "message": f"Dispatched Sigma Fan Clipper on {repo} (uses shared YT_COOKIES_TXT secret)!",
+                        "message": f"Dispatched {wf_file} on {repo} (uses shared YT_COOKIES_TXT secret)!",
                     },
                 )
                 return

@@ -118,6 +118,7 @@
       <a class="btn" href="/">&larr; AutoHub</a>
       <a class="btn" href="/multi">50-Niche Hub</a>
       <a class="btn" id="vercelLink" href="https://vercel.com/new" target="_blank" rel="noreferrer">Open Vercel &nearr;</a>
+      <button class="btn" onclick="syncCookies()" id="syncBtn">🔑 Sync YT Secret &rarr; Both Repos</button>
       <a class="btn" id="ghLink" href="https://github.com/dostoevskydmitrycyka/one-line-clipper/actions" target="_blank" rel="noreferrer">GitHub Actions &nearr;</a>
       <button class="btn" onclick="loadStatus()">Refresh</button>
     </div>
@@ -144,7 +145,13 @@
   <div class="grid cols-2">
     <div class="card">
       <h2>Dispatch Cloud Sigma Edit (Uses Shared YT_COOKIES_TXT)</h2>
-      <div class="row2">
+      <div class="row3">
+        <label>Target Workflow Repo
+          <select id="runRepo">
+            <option value="one-line-clipper">one-line-clipper (sigma_fan_clipper.yml)</option>
+            <option value="sigma-edits">sigma-edits (sigma-clipper.yml)</option>
+          </select>
+        </label>
         <label>Niche Page
           <select id="runNiche"></select>
         </label>
@@ -264,9 +271,10 @@
     } else {
       runsEl.innerHTML = runs.map(r => {
         const cls = r.conclusion === "success" ? "ok" : (r.status === "completed" ? "err" : "warn");
+        const repoShort = (r.repo || "").split("/").pop() || "repo";
         return `<div class="run-item">
           <div>
-            <div><strong>#${r.run_number || r.id}</strong> · ${r.display_title || r.name || "Sigma Edit"}</div>
+            <div><strong>${repoShort} #${r.run_number || r.id}</strong> · ${r.display_title || r.name || "Sigma Edit"}</div>
             <div class="sub">${r.status}${r.conclusion ? " / " + r.conclusion : ""} · ${r.created_at || ""}</div>
           </div>
           <div style="display:flex;align-items:center;gap:8px;">
@@ -323,6 +331,20 @@
       </div>`).join("");
   }
 
+  async function syncCookies() {
+    const btn = document.getElementById("syncBtn");
+    btn.disabled = true;
+    try {
+      const res = await fetch("/api/fan/sync-cookies", { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" });
+      const data = await res.json();
+      showToast("runToast", data.message || data.error || "Sync complete", Boolean(data.ok));
+    } catch (e) {
+      showToast("runToast", e.message, false);
+    } finally {
+      btn.disabled = false;
+    }
+  }
+
   async function triggerRun() {
     const btn = document.getElementById("runBtn");
     btn.disabled = true;
@@ -331,6 +353,7 @@
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
+          target_repo: document.getElementById("runRepo").value,
           niche: document.getElementById("runNiche").value,
           count: document.getElementById("runCount").value,
           custom_urls: document.getElementById("runUrls").value,
