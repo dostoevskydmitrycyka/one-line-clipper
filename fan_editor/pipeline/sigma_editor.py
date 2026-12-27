@@ -131,12 +131,15 @@ def probe_media(path: str) -> Dict[str, Any]:
     return {"width": w, "height": h, "duration": dur, "has_audio": has_audio, "fps": min(60.0, max(15.0, fps))}
 
 
-def detect_face_center_x(video_path: str, sample_limit: int = 24) -> Tuple[float, float]:
-    """Returns normalized (center_x, center_y) targeting the dominant speaker face."""
+def detect_face_box(video_path: str, sample_limit: int = 24) -> Tuple[float, float, float, float, bool]:
+    """
+    Returns normalized `(center_x, center_y, face_w_norm, face_h_norm, found)`
+    for the dominant speaker face using median across sampled frames.
+    """
     try:
         cap = cv2.VideoCapture(video_path)
         if not cap.isOpened():
-            return 0.5, 0.36
+            return 0.5, 0.38, 0.0, 0.0, False
         total_frames = int(cap.get(cv2.CAP_PROP_FRAME_COUNT) or 0)
         w = int(cap.get(cv2.CAP_PROP_FRAME_WIDTH) or 1280)
         h = int(cap.get(cv2.CAP_PROP_FRAME_HEIGHT) or 720)
@@ -145,6 +148,8 @@ def detect_face_center_x(video_path: str, sample_limit: int = 24) -> Tuple[float
         step = max(1, total_frames // sample_limit) if total_frames > sample_limit else 15
         xs: List[float] = []
         ys: List[float] = []
+        ws: List[float] = []
+        hs: List[float] = []
         idx = 0
         while idx < max(total_frames, 1) and len(xs) < sample_limit:
             cap.set(cv2.CAP_PROP_POS_FRAMES, idx)
@@ -153,19 +158,32 @@ def detect_face_center_x(video_path: str, sample_limit: int = 24) -> Tuple[float
                 break
             small = cv2.resize(frame, (0, 0), fx=0.5, fy=0.5)
             gray = cv2.cvtColor(small, cv2.COLOR_BGR2GRAY)
-            faces = cascade.detectMultiScale(gray, scaleFactor=1.15, minNeighbors=5, minSize=(36, 36))
+            faces = cascade.detectMultiScale(gray, scaleFactor=1.15, minNeighbors=5, minSize=(30, 30))
             if len(faces) > 0:
-                # Pick largest detected face (dominant speaker)
                 fx, fy, fw, fh = max(faces, key=lambda b: b[2] * b[3])
                 xs.append(((fx + fw * 0.5) * 2.0) / max(1, w))
                 ys.append(((fy + fh * 0.5) * 2.0) / max(1, h))
+                ws.append((fw * 2.0) / max(1, w))
+                hs.append((fh * 2.0) / max(1, h))
             idx += step
         cap.release()
         if xs:
-            return float(np.clip(np.median(xs), 0.15, 0.85)), float(np.clip(np.median(ys), 0.18, 0.65))
+            return (
+                float(np.clip(np.median(xs), 0.15, 0.85)),
+                float(np.clip(np.median(ys), 0.18, 0.65)),
+                float(np.clip(np.median(ws), 0.04, 0.95)),
+                float(np.clip(np.median(hs), 0.04, 0.95)),
+                True,
+            )
     except Exception as exc:
         print(f"[sigma_editor] Face tracking fallback: {exc}", file=sys.stderr)
-    return 0.5, 0.36
+    return 0.5, 0.38, 0.0, 0.0, False
+
+
+def detect_face_center_x(video_path: str, sample_limit: int = 24) -> Tuple[float, float]:
+    """Backwards-compatible wrapper returning normalized (center_x, center_y)."""
+    cx, cy, _fw, _fh, _found = detect_face_box(video_path, sample_limit=sample_limit)
+    return cx, cy
 
 
 def _build_neon_glow_ass(
@@ -180,20 +198,23 @@ def _build_neon_glow_ass(
     watermark_position: str = "bottom_center",
     watermark_opacity: float = 0.72,
     uppercase: bool = True,
+    caption_anim: str = "clean_fade",
+    margin_v_override: Optional[int] = None,
+    keep_captions_past_drop: bool = False,
 ) -> bool:
     """
-    Writes a 2-layer ASS subtitle file reproducing viral neon-glow cycling captions:
-      - Glow layer: heavy blurred neon colored outline/fill behind text
-      - Core layer: razor-sharp italic white foreground text with scale pop
+    Writes a 2-layer ASS subtitle file with clean glowing captions (no jarring zoom bounce):
+      - Glow layer: soft blurred neon colored outline behind text
+      - Core layer: razor-sharp white foreground text
       - Optional watermark layer: clean bold handle
     """
     palette = glow_palette or ["#3B82F6", "#EC4899", "#F97316", "#06B6D4", "#EAB308", "#22C55E", "#A855F7"]
-    font_size = int(round(out_w * 0.068))  # ~73px at 1080 wide
-    glow_bord = max(7, int(round(out_w * 0.0085)))
-    margin_v = int(round(out_h * 0.29))  # Center-lower chest position like r74UF1nvQIo
+    font_size = int(round(out_w * 0.062))  # ~67px at 1080 wide
+    glow_bord = max(6, int(round(out_w * 0.0075)))
+    margin_v = int(margin_v_override) if margin_v_override is not None else int(round(out_h * 0.24))
 
     wm_alpha_hex = f"{max(0, min(255, int(round((1.0 - watermark_opacity) * 255)))):02X}"
-    wm_font_size = int(round(out_w * 0.036))
+    wm_font_size = int(round(out_w * 0.032))
 
     header = f"""[Script Info]
 Title: Sigma Aura Neon Captions
@@ -206,9 +227,9 @@ PlayResY: {out_h}
 
 [V4+ Styles]
 Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding
-Style: NeonGlow,{font_name},{font_size},&H00FFFFFF&,&H00FFFFFF&,&H00FF8800&,&HFF000000&,-1,-1,0,0,100,100,1.2,0,1,{glow_bord},0,2,60,60,{margin_v},1
-Style: NeonCore,{font_name},{font_size},&H00FFFFFF&,&H00FFFFFF&,&H00000000&,&HFF000000&,-1,-1,0,0,100,100,1.2,0,1,2.0,0,2,60,60,{margin_v},1
-Style: Watermark,{font_name},{wm_font_size},&H{wm_alpha_hex}FFFFFF&,&H00FFFFFF&,&H{wm_alpha_hex}000000&,&HFF000000&,-1,0,0,0,100,100,2.2,0,1,3.0,0,2,40,40,56,1
+Style: NeonGlow,{font_name},{font_size},&H00FFFFFF&,&H00FFFFFF&,&H00FF8800&,&HFF000000&,-1,0,0,0,100,100,1.0,0,1,{glow_bord},0,2,72,72,{margin_v},1
+Style: NeonCore,{font_name},{font_size},&H00FFFFFF&,&H00FFFFFF&,&H00000000&,&HFF000000&,-1,0,0,0,100,100,1.0,0,1,2.0,0,2,72,72,{margin_v},1
+Style: Watermark,{font_name},{wm_font_size},&H{wm_alpha_hex}FFFFFF&,&H00FFFFFF&,&H{wm_alpha_hex}000000&,&HFF000000&,-1,0,0,0,100,100,2.0,0,1,2.6,0,2,40,40,56,1
 
 [Events]
 Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
@@ -218,10 +239,10 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
     for idx, ch in enumerate(chunks):
         st = float(ch.get("start", 0.0))
         en = float(ch.get("end", st + 0.5))
-        # Keep caption stream clear after the phonk drop so sticker/aura payoff shines
-        if st >= drop_time_sec - 0.15:
-            continue
-        en = min(en, drop_time_sec - 0.08)
+        if not keep_captions_past_drop:
+            if st >= drop_time_sec - 0.15:
+                continue
+            en = min(en, drop_time_sec - 0.08)
         if en <= st + 0.1:
             continue
 
@@ -236,11 +257,14 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
         t_s = _fmt_ass_time(st)
         t_e = _fmt_ass_time(en)
 
-        # Pop scale-in + smooth fade matching high-retention edits
-        anim = r"\fscx86\fscy86\t(0,85,\fscx107\fscy107)\t(85,175,\fscx100\fscy100)\fad(55,85)"
+        if caption_anim == "gentle_pop":
+            anim = r"\fscx96\fscy96\t(0,75,\fscx100\fscy100)\fad(65,90)"
+        else:
+            # Clean fade only — zero distracting zoom-in/zoom-out bouncing
+            anim = r"\fad(80,100)"
 
-        glow_tags = rf"{{{anim}\1c{neon_solid}\3c{neon_bgr}\bord{glow_bord + 4}\blur14\alpha&H38&}}"
-        core_tags = rf"{{{anim}\1c&H00FFFFFF&\3c{neon_solid}\bord1.6\blur0.6}}"
+        glow_tags = rf"{{{anim}\1c{neon_solid}\3c{neon_bgr}\bord{glow_bord + 3}\blur12\alpha&H40&}}"
+        core_tags = rf"{{{anim}\1c&H00FFFFFF&\3c{neon_solid}\bord1.6\blur0.5}}"
 
         events.append(f"Dialogue: 0,{t_s},{t_e},NeonGlow,,0,0,0,,{glow_tags}{txt}")
         events.append(f"Dialogue: 1,{t_s},{t_e},NeonCore,,0,0,0,,{core_tags}{txt}")
@@ -266,6 +290,11 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
     return True
 
 
+def _even(n: float) -> int:
+    v = int(round(n))
+    return max(2, v - (v % 2))
+
+
 def _compute_static_crop(in_w: int, in_h: int, out_w: int, out_h: int, cx: float, cy: float) -> Tuple[int, int, int, int]:
     in_ar = in_w / max(1.0, float(in_h))
     out_ar = out_w / max(1.0, float(out_h))
@@ -282,6 +311,103 @@ def _compute_static_crop(in_w: int, in_h: int, out_w: int, out_h: int, cx: float
     ox = max(0, min(in_w - cw, ox - (ox % 2)))
     oy = max(0, min(in_h - ch, oy - (oy % 2)))
     return cw, ch, ox, oy
+
+
+def _compute_fit_layout(
+    in_w: int,
+    in_h: int,
+    out_w: int,
+    out_h: int,
+    cx: float,
+    cy: float,
+    face_h_norm: float,
+    face_found: bool,
+    *,
+    frame_mode: str = "fit_blur",
+    foreground_scale: float = 0.88,
+    max_face_height_ratio: float = 0.26,
+    target_box_ar: Optional[float] = None,
+) -> Dict[str, Any]:
+    """
+    Computes a comfortable face-in-frame layout on the canvas so the speaker's
+    face, head, and shoulders fit cleanly without blowing up to fill the frame.
+    """
+    in_ar = in_w / max(1.0, float(in_h))
+    out_ar = out_w / max(1.0, float(out_h))
+
+    # Decide crop box inside the source frame
+    if frame_mode == "crop":
+        cw, ch, ox, oy = _compute_static_crop(in_w, in_h, out_w, out_h, cx, cy)
+        return {
+            "mode": "crop",
+            "cw": cw, "ch": ch, "ox": ox, "oy": oy,
+            "fg_w": out_w, "fg_h": out_h, "fg_x": 0, "fg_y": 0,
+            "caption_margin_v": int(round(out_h * 0.22)),
+        }
+
+    # For smart_fit / fit_blur:
+    # - For wide landscape sources (>= 1.45), softly trim outer dead edges to 4:3 (1.33)
+    #   ONLY when the detected face isn't already large; otherwise keep the full source width!
+    # - For vertical/square sources, keep the full source frame intact and scale down cleanly.
+    use_box_ar = in_ar
+    if target_box_ar and target_box_ar > 0:
+        use_box_ar = min(in_ar, float(target_box_ar))
+    elif in_ar > 1.45 and (not face_found or face_h_norm <= 0.36):
+        use_box_ar = 1.333  # balanced 4:3 keeps shoulders, hands & generous headroom
+
+    if in_ar > use_box_ar:
+        ch = in_h
+        cw = _even(in_h * use_box_ar)
+    else:
+        cw = in_w
+        ch = _even(in_w / max(0.2, use_box_ar))
+    # Bias vertical center slightly below cy so headroom above the hair stays generous
+    ox = int(round(cx * in_w - cw * 0.5))
+    oy = int(round((cy + 0.04) * in_h - ch * 0.5))
+    ox = max(0, min(in_w - cw, ox - (ox % 2)))
+    oy = max(0, min(in_h - ch, oy - (oy % 2)))
+
+    # Initial shrunk foreground size (leaves ambient blurred margin around the video)
+    eff_scale = max(0.55, min(0.96, float(foreground_scale)))
+    if in_ar <= 0.85:
+        # Already vertical 9:16/4:5 source — shrink slightly further so close-up faces breathe
+        eff_scale = min(eff_scale, 0.80)
+
+    fg_w = _even(out_w * eff_scale)
+    fg_h = _even(fg_w / max(0.2, cw / max(1.0, float(ch))))
+    max_fg_h = _even(out_h * 0.72) if out_ar < 0.7 else _even(out_h * 0.84)
+    if fg_h > max_fg_h:
+        fg_h = max_fg_h
+        fg_w = _even(fg_h * (cw / max(1.0, float(ch))))
+
+    # Face-size guard: shrink foreground further if the face would still be too big!
+    if face_found and face_h_norm > 0.05:
+        face_px_in_crop = face_h_norm * in_h
+        proj_face_h = face_px_in_crop * (fg_h / max(1.0, float(ch)))
+        allowed_face_h = max_face_height_ratio * out_h
+        if proj_face_h > allowed_face_h:
+            shrink = max(0.62, allowed_face_h / max(1.0, proj_face_h))
+            fg_w = _even(max(out_w * 0.56, fg_w * shrink))
+            fg_h = _even(fg_w / max(0.2, cw / max(1.0, float(ch))))
+
+    # Center horizontally; place slightly above center so captions sit cleanly BELOW the face
+    fg_x = _even((out_w - fg_w) * 0.5)
+    target_center_y = out_h * (0.43 if out_ar < 0.7 else 0.46)
+    fg_y = _even(max(out_h * 0.06, min(out_h - fg_h - out_h * 0.14, target_center_y - fg_h * 0.5)))
+
+    bottom_gap = max(0, out_h - (fg_y + fg_h))
+    if bottom_gap >= int(out_h * 0.18):
+        # Put captions comfortably in the clean dark blurred area BELOW the video frame
+        caption_margin_v = int(round(bottom_gap * 0.56))
+    else:
+        caption_margin_v = int(round(out_h * 0.14))
+
+    return {
+        "mode": "fit_blur",
+        "cw": cw, "ch": ch, "ox": ox, "oy": oy,
+        "fg_w": fg_w, "fg_h": fg_h, "fg_x": fg_x, "fg_y": fg_y,
+        "caption_margin_v": max(110, caption_margin_v),
+    }
 
 
 def _build_shake_expr(drop_beat_times: List[float], amp_px: int, freq_hz: float, is_x: bool) -> str:
@@ -381,22 +507,44 @@ def render_sigma_edit(
     drop_t = max(2.2, min(seg_dur - 2.2, drop_offset_sec))
     pre_dur = drop_t
     post_src_dur = max(1.6, seg_dur - drop_t)
-    # Slow-mo factor on aura payoff gives iconic smooth reaction extension!
-    slowmo_factor = 1.32
+    # Gentle slow-mo on motivation edits; slightly deeper on aura edits
+    slowmo_factor = float(niche.get("slowmo_factor", 1.14 if niche.get("frame_mode") == "fit_blur" else 1.24))
+    slowmo_factor = max(1.0, min(1.5, slowmo_factor))
     post_out_dur = post_src_dur * slowmo_factor
     total_out_dur = pre_dur + post_out_dur
 
-    # 2. Face-tracked crop center
-    cx, cy = detect_face_center_x(raw_seg)
-    cw, ch, ox, oy = _compute_static_crop(in_w, in_h, out_w, out_h, cx, cy)
+    # 2. Face-box detection & shrunk face-in-frame layout (no blown-up face!)
+    cx, cy, fw_norm, fh_norm, face_found = detect_face_box(raw_seg)
+    frame_mode = str(niche.get("frame_mode", "fit_blur")).strip().lower()
+    fg_scale = float(niche.get("foreground_scale", 0.88))
+    max_face_h = float(niche.get("max_face_height_ratio", 0.26))
+    target_box_ar = niche.get("target_box_ar")
+    layout = _compute_fit_layout(
+        in_w,
+        in_h,
+        out_w,
+        out_h,
+        cx,
+        cy,
+        fh_norm,
+        face_found,
+        frame_mode="fit_blur" if frame_mode in ("fit_blur", "smart_fit") else "crop",
+        foreground_scale=fg_scale,
+        max_face_height_ratio=max_face_h,
+        target_box_ar=float(target_box_ar) if target_box_ar else None,
+    )
+    cw, ch, ox, oy = layout["cw"], layout["ch"], layout["ox"], layout["oy"]
+    fg_w, fg_h, fg_x, fg_y = layout["fg_w"], layout["fg_h"], layout["fg_x"], layout["fg_y"]
 
-    # 3. Transcribe & build two-layer neon glow ASS captions
+    # 3. Transcribe & build clean glowing ASS captions (placed below the video frame in fit_blur mode)
     chunks = (
         chunks_override
         if chunks_override is not None
         else (transcribe_clip(raw_seg, caption_language=caption_lang, model_size="base") if has_audio else [])
     )
     ass_path = str(work_dir / "neon_captions.ass")
+    caption_anim = str(niche.get("caption_anim", "clean_fade")).strip().lower()
+    keep_past_drop = bool(niche.get("keep_captions_past_drop", frame_mode == "fit_blur" and sticker_pack == "none"))
     _build_neon_glow_ass(
         chunks=chunks,
         out_ass_path=ass_path,
@@ -408,9 +556,12 @@ def render_sigma_edit(
         watermark_text=watermark_text,
         watermark_position=watermark_pos,
         watermark_opacity=watermark_opacity,
+        caption_anim=caption_anim,
+        margin_v_override=layout["caption_margin_v"],
+        keep_captions_past_drop=keep_past_drop,
     )
 
-    # 4. Prepare phonk / Brazilian funk / custom music synced precisely to drop_t
+    # 4. Prepare phonk / sigma / custom music synced cleanly to drop_t
     music_info: Dict[str, Any]
     custom_urls = [u for u in (niche.get("music_urls") or []) if u and u.strip()]
     custom_path = None
@@ -431,61 +582,86 @@ def render_sigma_edit(
     if not rel_drop_beats:
         rel_drop_beats = [0.0, 0.45, 0.9, 1.35, 1.8]
 
-    # 5. Build visual FX graph:
-    #    - [pre]: trimmed [0, drop_t], face crop, crisp HDR grade, subtle zoom creep
-    #    - [post]: trimmed [drop_t, seg_dur], aura slow-mo ramp, overscale -> bass shake crop,
-    #              flash hit on drop start, sticker overlay bouncing in at drop
-    pad_scale_w = int(round(out_w * 1.12))
-    pad_scale_h = int(round(out_h * 1.12))
-    pad_scale_w += pad_scale_w % 2
-    pad_scale_h += pad_scale_h % 2
-    margin_x = (pad_scale_w - out_w) // 2
-    margin_y = (pad_scale_h - out_h) // 2
-    amp_x = max(8, int(round(out_w * 0.018)))
-    amp_y = max(6, int(round(out_h * 0.012)))
-    shake_x = _build_shake_expr(rel_drop_beats, amp_x, 22.0, is_x=True)
-    shake_y = _build_shake_expr(rel_drop_beats, amp_y, 17.0, is_x=False)
+    # 5. Build clean visual FX graph (NO jarring jump-zoom / out-of-place zoom-in-zoom-out!)
+    shake_intensity = str(niche.get("shake_intensity", "none")).strip().lower()
+    use_subtle_shake = shake_intensity == "subtle"
+    if use_subtle_shake:
+        pad_scale_w = _even(fg_w * 1.02)
+        pad_scale_h = _even(fg_h * 1.02)
+        margin_x = (pad_scale_w - fg_w) // 2
+        margin_y = (pad_scale_h - fg_h) // 2
+        amp_x = max(2, min(4, int(round(fg_w * 0.004))))
+        amp_y = max(2, min(3, int(round(fg_h * 0.003))))
+        shake_x = _build_shake_expr(rel_drop_beats, amp_x, 11.0, is_x=True)
+        shake_y = _build_shake_expr(rel_drop_beats, amp_y, 9.0, is_x=False)
+        post_motion = (
+            f"scale={pad_scale_w}:{pad_scale_h}:flags=lanczos,"
+            f"crop={fg_w}:{fg_h}:x='max(0,min({pad_scale_w - fg_w},{margin_x}+{shake_x}))'"
+            f":y='max(0,min({pad_scale_h - fg_h},{margin_y}+{shake_y}))'"
+        )
+    else:
+        # Locked, steady scale matching vpre exactly — zero jump-zoom!
+        post_motion = f"scale={fg_w}:{fg_h}:flags=lanczos"
 
-    # Extra crisp contrast + subtle bass punch flash at start of post-drop
+    # Soft cinematic brightness kiss on beat drop (instead of harsh whiteout flash)
+    flash_peak = float(niche.get("drop_flash_peak", 0.16 if frame_mode == "fit_blur" else 0.28))
     post_flash = (
-        f"eq=brightness='if(lt(t,0.16),0.68*(1-t/0.16),0)'"
-        f":contrast='if(lt(t,0.16),1.38,1.28)'"
-        f":saturation='if(lt(t,0.16),0.65,1.15)':eval=frame"
+        f"eq=brightness='if(lt(t,0.12),{flash_peak:.2f}*(1-t/0.12),0)'"
+        f":contrast='if(lt(t,0.12),1.08,1.02)'"
+        f":saturation='if(lt(t,0.12),0.92,1.04)':eval=frame"
     )
 
     escaped_ass = _escape_ffmpeg_path(ass_path)
     escaped_fonts = _escape_ffmpeg_path(str(FONTS_DIR))
     ass_filter = f"ass='{escaped_ass}':fontsdir='{escaped_fonts}'"
 
-    # Optional white flash beat cuts in montage_flash mode (every ~3.2s inside pre-drop)
     pre_flash = ""
     if niche.get("edit_mode") == "montage_flash":
-        pre_flash = ",eq=brightness='if(lt(mod(t,3.4),0.09),0.45,0)':eval=frame"
+        pre_flash = ",eq=brightness='if(lt(mod(t,3.4),0.08),0.18,0)':eval=frame"
 
-    # Compose video filter_complex
-    fc_parts = [
-        f"[0:v]split=2[vsrc1][vsrc2];",
-        f"[vsrc1]trim=0:{pre_dur:.3f},setpts=PTS-STARTPTS,"
-        f"crop={cw}:{ch}:{ox}:{oy},scale={out_w}:{out_h}:flags=lanczos,"
-        f"{grade_filter}{pre_flash},vignette=PI/4.6,setsar=1[vpre];",
-        f"[vsrc2]trim={drop_t:.3f}:{seg_dur:.3f},setpts={slowmo_factor:.2f}*(PTS-STARTPTS),"
-        f"crop={cw}:{ch}:{ox}:{oy},scale={pad_scale_w}:{pad_scale_h}:flags=lanczos,"
-        f"crop={out_w}:{out_h}:x='max(0,min({pad_scale_w - out_w},{margin_x}+{shake_x}))'"
-        f":y='max(0,min({pad_scale_h - out_h},{margin_y}+{shake_y}))',"
-        f"{grade_filter},{post_flash},vignette=PI/3.9,setsar=1[vpost_base];",
-    ]
+    # Background cover crop dimensions for fit_blur ambient backdrop
+    bg_cw, bg_ch, bg_ox, bg_oy = _compute_static_crop(in_w, in_h, out_w, out_h, cx, cy)
+
+    fc_parts: List[str] = []
+    if layout["mode"] == "fit_blur":
+        border_px = 4
+        fc_parts.extend([
+            f"[0:v]split=2[vsrc1][vsrc2];",
+            f"[vsrc1]trim=0:{pre_dur:.3f},setpts=PTS-STARTPTS,split=2[pre_bg_in][pre_fg_in];",
+            f"[pre_bg_in]crop={bg_cw}:{bg_ch}:{bg_ox}:{bg_oy},scale={out_w}:{out_h}:flags=bilinear,"
+            f"gblur=sigma=28,eq=brightness=-0.22:saturation=0.68:contrast=1.08,vignette=PI/4.0,setsar=1[pre_bg];",
+            f"[pre_fg_in]crop={cw}:{ch}:{ox}:{oy},scale={fg_w}:{fg_h}:flags=lanczos,"
+            f"{grade_filter}{pre_flash},pad={fg_w + border_px * 2}:{fg_h + border_px * 2}:{border_px}:{border_px}:color=0x1E293B@0.75,setsar=1[pre_fg];",
+            f"[pre_bg][pre_fg]overlay={fg_x - border_px}:{fg_y - border_px}[vpre];",
+            f"[vsrc2]trim={drop_t:.3f}:{seg_dur:.3f},setpts={slowmo_factor:.2f}*(PTS-STARTPTS),split=2[post_bg_in][post_fg_in];",
+            f"[post_bg_in]crop={bg_cw}:{bg_ch}:{bg_ox}:{bg_oy},scale={out_w}:{out_h}:flags=bilinear,"
+            f"gblur=sigma=28,eq=brightness=-0.22:saturation=0.68:contrast=1.08,vignette=PI/3.8,setsar=1[post_bg];",
+            f"[post_fg_in]crop={cw}:{ch}:{ox}:{oy},{post_motion},"
+            f"{grade_filter},{post_flash},pad={fg_w + border_px * 2}:{fg_h + border_px * 2}:{border_px}:{border_px}:color=0x38BDF8@0.55,setsar=1[post_fg];",
+            f"[post_bg][post_fg]overlay={fg_x - border_px}:{fg_y - border_px}[vpost_base];",
+        ])
+    else:
+        fc_parts.extend([
+            f"[0:v]split=2[vsrc1][vsrc2];",
+            f"[vsrc1]trim=0:{pre_dur:.3f},setpts=PTS-STARTPTS,"
+            f"crop={cw}:{ch}:{ox}:{oy},scale={out_w}:{out_h}:flags=lanczos,"
+            f"{grade_filter}{pre_flash},vignette=PI/4.6,setsar=1[vpre];",
+            f"[vsrc2]trim={drop_t:.3f}:{seg_dur:.3f},setpts={slowmo_factor:.2f}*(PTS-STARTPTS),"
+            f"crop={cw}:{ch}:{ox}:{oy},{post_motion},"
+            f"{grade_filter},{post_flash},vignette=PI/3.9,setsar=1[vpost_base];",
+        ])
 
     inputs = ["-i", raw_seg, "-i", music_info["path"]]
     if sticker_path and os.path.exists(sticker_path):
         inputs.extend(["-loop", "1", "-i", sticker_path])
-        stk_w = int(round(out_w * 0.36))
-        stk_y = int(round(out_h * 0.44))
+        stk_w = int(round(out_w * 0.24))
+        stk_y = int(round(min(out_h * 0.72, fg_y + fg_h + 24))) if layout["mode"] == "fit_blur" else int(round(out_h * 0.54))
         fc_parts.append(
             f"[2:v]format=rgba,scale={stk_w}:-1,"
-            f"fade=t=in:st=0.05:d=0.22:alpha=1,"
+            f"fade=t=in:st=0.08:d=0.25:alpha=1,"
             f"trim=0:{post_out_dur:.3f},setpts=PTS-STARTPTS[stk];"
             f"[vpost_base][stk]overlay=x='(W-w)/2':"
-            f"y='{stk_y}+10*sin(2*PI*2.2*t)':shortest=1:format=auto[vpost];"
+            f"y='{stk_y}':shortest=1:format=auto[vpost];"
         )
     else:
         fc_parts.append("[vpost_base]null[vpost];")
@@ -495,12 +671,14 @@ def render_sigma_edit(
     )
 
     # Audio filtergraph:
-    #   - Speech runs full clarity during pre-drop, ducks sharply (0.20) on drop payoff so phonk owns it!
-    #   - Phonk track sits at 0.22 under speech (with smooth ducking), then SLAMS to 1.00 at drop_t!
-    music_gain_expr = f"if(lt(t,{drop_t - 0.26:.3f}),0.22,if(lt(t,{drop_t:.3f}),0.02,0.96))"
+    #   - Speech runs crisp & clear during motivation build-up, softens gently after drop
+    music_bed = 0.16 if layout["mode"] == "fit_blur" else 0.22
+    music_drop = 0.62 if keep_past_drop else 0.92
+    music_gain_expr = f"if(lt(t,{drop_t - 0.24:.3f}),{music_bed:.2f},if(lt(t,{drop_t:.3f}),0.02,{music_drop:.2f}))"
     fade_out_st = max(0.5, total_out_dur - 0.7)
     if has_audio:
-        speech_gain_expr = f"if(lt(t,{drop_t:.3f}),1.08,0.22)"
+        speech_post = 0.85 if keep_past_drop else 0.24
+        speech_gain_expr = f"if(lt(t,{drop_t:.3f}),1.08,{speech_post:.2f})"
         fc_parts.append(
             f"[0:a]aresample=44100,volume='{speech_gain_expr}':eval=frame,"
             f"apad=whole_dur={total_out_dur:.3f},atrim=0:{total_out_dur:.3f}[speech];"
@@ -594,5 +772,10 @@ def render_sigma_edit(
         "captions_count": len(chunks),
         "transcript_preview": transcript_preview,
         "face_center": [round(cx, 3), round(cy, 3)],
+        "face_box_height_ratio": round(fh_norm, 3),
+        "frame_mode": layout["mode"],
+        "fg_rect": [fg_x, fg_y, fg_w, fg_h],
+        "zoom_mode": "none",
+        "shake_intensity": shake_intensity,
         "file_size_bytes": os.path.getsize(output_mp4_path),
     }

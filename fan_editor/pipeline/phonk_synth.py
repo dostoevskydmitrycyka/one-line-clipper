@@ -24,7 +24,11 @@ from pathlib import Path
 from typing import Any, Dict, List, Optional
 
 import numpy as np
-import soundfile as sf
+try:
+    import soundfile as sf  # type: ignore
+except ImportError:  # pragma: no cover
+    sf = None  # type: ignore
+    import wave
 
 SR = 44100
 
@@ -270,7 +274,15 @@ def synthesize_sigma_track(
         stereo[-fade_out_n:] *= np.linspace(1.0, 0.0, fade_out_n)[:, None]
 
     Path(out_wav_path).parent.mkdir(parents=True, exist_ok=True)
-    sf.write(out_wav_path, stereo.astype(np.float32), SR)
+    if sf is not None:
+        sf.write(out_wav_path, stereo.astype(np.float32), SR)
+    else:
+        pcm = np.clip(stereo * 32767.0, -32768, 32767).astype("<i2")
+        with wave.open(out_wav_path, "wb") as wf:
+            wf.setnchannels(2)
+            wf.setsampwidth(2)
+            wf.setframerate(SR)
+            wf.writeframes(pcm.tobytes())
 
     return {
         "path": out_wav_path,

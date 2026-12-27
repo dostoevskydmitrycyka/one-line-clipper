@@ -157,12 +157,27 @@ def main() -> int:
             check=True,
             timeout=60,
         )
-        niche = (config.get("niches") or [{}])[0]
-        sample_chunks = [
-            {"start": 0.4, "end": 2.4, "text": "HAM TO BHAI"},
-            {"start": 2.6, "end": 5.0, "text": "NA CA BAN PAYE"},
-            {"start": 5.2, "end": 7.8, "text": "SIGMA AURA DROP"},
-        ]
+        niches_list = config.get("niches") or [{}]
+        niche = next(
+            (n for n in niches_list if args.niche in (n.get("slug"), n.get("id"))),
+            niches_list[0],
+        )
+        is_hindi = niche.get("caption_language") in ("hinglish", "hi")
+        sample_chunks = (
+            [
+                {"start": 0.4, "end": 2.6, "text": "AAJ MEHNAT KAR"},
+                {"start": 2.8, "end": 5.2, "text": "KAL DUNIYA DEKHEGI"},
+                {"start": 5.4, "end": 8.0, "text": "RUKNA NAHIN HAI"},
+                {"start": 8.2, "end": 11.2, "text": "BAS AAGE BADH"},
+            ]
+            if is_hindi
+            else [
+                {"start": 0.4, "end": 2.6, "text": "STAY FOCUSED"},
+                {"start": 2.8, "end": 5.2, "text": "WORK IN SILENCE"},
+                {"start": 5.4, "end": 8.0, "text": "DISCIPLINE WINS"},
+                {"start": 8.2, "end": 11.2, "text": "KEEP GOING"},
+            ]
+        )
         meta = render_sigma_edit(
             source_video_path=src_mp4,
             start_sec=0.0,
@@ -172,7 +187,7 @@ def main() -> int:
             output_thumb_path=out_jpg,
             niche=niche,
             work_dir=smoke_dir / "edit",
-            watermark_override=args.watermark.strip() or "@sigma_preview",
+            watermark_override=args.watermark.strip() if args.watermark.strip() else "",
             chunks_override=sample_chunks,
         )
         print("SMOKE_TEST_OK:", json.dumps(meta, indent=2))

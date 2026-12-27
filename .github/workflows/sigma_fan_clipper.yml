@@ -4,9 +4,9 @@ on:
   workflow_dispatch:
     inputs:
       niche:
-        description: "Niche slug (alakh-sir-aura, indian-sigma-hustle, epic-aura-moments, or all)"
+        description: "Niche slug (english-motivation, hindi-motivation, alakh-sir-aura, indian-sigma-hustle, epic-aura-moments, or all)"
         required: true
-        default: "alakh-sir-aura"
+        default: "english-motivation"
       count:
         description: "Number of clips per niche (1-5)"
         required: true
@@ -27,6 +27,11 @@ on:
         description: "Music style override (blank=niche default, phonk_hard, brazilian_funk, dark_sigma)"
         required: false
         default: ""
+      smoke_sample:
+        description: "Set true to render a cloud preview sample without YouTube cookies (uses synthetic face/test clip)"
+        required: false
+        type: boolean
+        default: false
 
 permissions:
   contents: write
@@ -41,7 +46,7 @@ defaults:
 
 jobs:
   sigma-edit:
-    name: "Sigma Edit (${{ inputs.niche || 'alakh-sir-aura' }})"
+    name: "Sigma Edit (${{ inputs.niche || 'english-motivation' }})"
     runs-on: ubuntu-latest
     timeout-minutes: 45
 
@@ -94,19 +99,27 @@ jobs:
             echo "::warning::YT_COOKIES_TXT secret is not set on one-line-clipper."
           fi
 
-      - name: Run Sigma discovery, Hinglish neon-glow edit & Release upload
+      - name: Run Sigma / Motivation discovery, clean framing edit & Release upload
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           REPO_OWNER: ${{ github.repository_owner }}
           REPO_NAME: ${{ github.event.repository.name }}
+          SMOKE_SAMPLE: ${{ github.event.inputs.smoke_sample }}
         run: |
-          python3 -m pipeline.run_cloud \
-            --niche "${{ github.event.inputs.niche || 'alakh-sir-aura' }}" \
-            --count "${{ github.event.inputs.count || '1' }}" \
-            --urls "${{ github.event.inputs.custom_urls || '' }}" \
-            --watermark "${{ github.event.inputs.watermark || '' }}" \
-            --sticker "${{ github.event.inputs.sticker || '' }}" \
-            --music "${{ github.event.inputs.music || '' }}"
+          if [ "$SMOKE_SAMPLE" = "true" ]; then
+            python3 -m pipeline.run_cloud \
+              --smoke-test \
+              --niche "${{ github.event.inputs.niche || 'english-motivation' }}" \
+              --watermark "${{ github.event.inputs.watermark || '' }}"
+          else
+            python3 -m pipeline.run_cloud \
+              --niche "${{ github.event.inputs.niche || 'english-motivation' }}" \
+              --count "${{ github.event.inputs.count || '1' }}" \
+              --urls "${{ github.event.inputs.custom_urls || '' }}" \
+              --watermark "${{ github.event.inputs.watermark || '' }}" \
+              --sticker "${{ github.event.inputs.sticker || '' }}" \
+              --music "${{ github.event.inputs.music || '' }}"
+          fi
 
       - name: Clean up sensitive cookies file
         if: always()
