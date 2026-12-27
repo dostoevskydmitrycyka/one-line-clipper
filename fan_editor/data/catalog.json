@@ -1,13 +1,14 @@
 {
   "version": 1,
-  "updated_at": null,
+  "updated_at": "2026-12-27T03:34:26Z",
   "repo": "dostoevskydmitrycyka/one-line-clipper",
   "release_tag": "sigma-clips",
   "stats": {
     "total_clips": 0,
-    "last_run_at": null,
-    "last_run_status": "idle",
-    "last_run_message": "Ready — uses shared YT_COOKIES_TXT secret from one-line-clipper."
+    "last_run_at": "2026-12-27T03:34:26Z",
+    "last_run_status": "partial_error",
+    "last_run_created": 0,
+    "last_run_message": "YouTube requested sign-in on GitHub's runner IP. Refresh YouTube login in MyCliper and push cookies -> YT_COOKIES_TXT secret on one-line-clipper."
   },
   "clips": []
 }
