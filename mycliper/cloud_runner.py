@@ -1431,6 +1431,8 @@ def _record_run_state(
     *,
     job_id: str = "",
     channel_id: str = "",
+    target_folder: str = "",
+    b2_prefix: str = "",
     video_url: str = "",
     video_title: str = "",
     attempt: int = 1,
@@ -1440,6 +1442,7 @@ def _record_run_state(
     error_summary: str = "",
     yt_auth_issue: bool = False,
     extracted: int = 0,
+    no_artifacts_checked: Optional[bool] = None,
 ) -> None:
     if not run_id:
         return
@@ -1459,6 +1462,8 @@ def _record_run_state(
                 "run_id": int(run_id),
                 "job_id": job_id or prev.get("job_id", ""),
                 "channel_id": channel_id or prev.get("channel_id", ""),
+                "target_folder": target_folder or prev.get("target_folder", ""),
+                "b2_prefix": b2_prefix or prev.get("b2_prefix", ""),
                 "video_url": video_url or prev.get("video_url", ""),
                 "video_id": _extract_yt_video_id(video_url or prev.get("video_url", "")),
                 "video_title": video_title or prev.get("video_title", ""),
@@ -1469,6 +1474,11 @@ def _record_run_state(
                 "error_summary": error_summary if error_summary != "" else prev.get("error_summary", ""),
                 "yt_auth_issue": bool(yt_auth_issue or prev.get("yt_auth_issue", False)),
                 "extracted": int(extracted or prev.get("extracted", 0)),
+                "no_artifacts_checked": (
+                    bool(no_artifacts_checked)
+                    if no_artifacts_checked is not None
+                    else bool(prev.get("no_artifacts_checked", False))
+                ),
                 "started_at": prev.get("started_at") or now_ts,
                 "updated_at": now_ts,
             }
