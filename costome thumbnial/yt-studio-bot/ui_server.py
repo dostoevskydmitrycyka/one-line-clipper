@@ -2406,6 +2406,76 @@ class DashboardHandler(BaseHTTPRequestHandler):
                 self._send_json(HTTPStatus.BAD_REQUEST, {"error": str(exc)})
             return
 
+        if parsed.path in ("/fan", "/fan.html"):
+            fan_file = UI_DIR / "fan.html"
+            if not fan_file.exists():
+                self.send_error(HTTPStatus.NOT_FOUND, "ui/fan.html not found")
+                return
+            body = fan_file.read_bytes()
+            self.send_response(HTTPStatus.OK)
+            self.send_header("Content-Type", "text/html; charset=utf-8")
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+            return
+
+        if parsed.path == "/api/fan/status":
+            try:
+                repo_root = BASE_DIR.parent.parent
+                fan_dir = repo_root / "fan_editor"
+                niches_path = fan_dir / "config" / "niches.json"
+                catalog_path = fan_dir / "data" / "catalog.json"
+                niches_file = json.loads(niches_path.read_text(encoding="utf-8")) if niches_path.exists() else {"defaults": {}, "niches": []}
+                catalog = json.loads(catalog_path.read_text(encoding="utf-8")) if catalog_path.exists() else {"stats": {}, "clips": []}
+
+                mycliper_dir = repo_root / "mycliper"
+                has_cookies = (mycliper_dir / "cookies.txt").exists()
+                repo = "dostoevskydmitrycyka/one-line-clipper"
+                tok = ""
+                recent_runs: list[dict[str, Any]] = []
+                runs_error = ""
+                try:
+                    if str(mycliper_dir) not in sys.path:
+                        sys.path.insert(0, str(mycliper_dir))
+                    import cloud_runner
+                    ccfg = cloud_runner.load_cloud_config()
+                    repo = str(ccfg.get("repo") or repo)
+                    tok = os.environ.get("GITHUB_TOKEN", "").strip() or str(ccfg.get("github_token", "")).strip()
+                    if tok:
+                        raw_runs = cloud_runner._list_recent_runs(repo, "sigma_fan_clipper.yml", tok, per_page=8)
+                        recent_runs = [
+                            {
+                                "id": r.get("id"),
+                                "run_number": r.get("run_number"),
+                                "name": r.get("name"),
+                                "display_title": r.get("display_title"),
+                                "status": r.get("status"),
+                                "conclusion": r.get("conclusion"),
+                                "created_at": r.get("created_at"),
+                                "html_url": r.get("html_url"),
+                            }
+                            for r in raw_runs
+                        ]
+                except Exception as exc:
+                    runs_error = str(exc)
+
+                self._send_json(
+                    HTTPStatus.OK,
+                    {
+                        "ok": True,
+                        "repo": repo,
+                        "has_gh_token": bool(tok),
+                        "has_cookies_file": has_cookies,
+                        "niches_file": niches_file,
+                        "catalog": catalog,
+                        "recent_runs": recent_runs,
+                        "runs_error": runs_error,
+                    },
+                )
+            except Exception as exc:
+                self._send_json(HTTPStatus.INTERNAL_SERVER_ERROR, {"ok": False, "error": str(exc)})
+            return
+
         if parsed.path in ("/multi", "/multi.html"):
             multi_file = UI_DIR / "multi.html"
             if not multi_file.exists():
@@ -2489,6 +2559,58 @@ class DashboardHandler(BaseHTTPRequestHandler):
         parsed = urlparse(self.path)
         try:
             data = self._read_json_body()
+
+            if parsed.path == "/api/fan/run":
+                repo_root = BASE_DIR.parent.parent
+                mycliper_dir = repo_root / "mycliper"
+                if str(mycliper_dir) not in sys.path:
+                    sys.path.insert(0, str(mycliper_dir))
+                import cloud_runner
+                ccfg = cloud_runner.load_cloud_config()
+                repo = str(ccfg.get("repo") or "dostoevskydmitrycyka/one-line-clipper")
+                tok = os.environ.get("GITHUB_TOKEN", "").strip() or str(ccfg.get("github_token", "")).strip()
+                if not tok:
+                    self._send_json(HTTPStatus.BAD_REQUEST, {"ok": False, "message": "No GitHub token in mycliper/.github_cloud_config.json."})
+                    return
+                inputs = {
+                    "niche": str(data.get("niche") or "alakh-sir-aura"),
+                    "count": str(data.get("count") or "1"),
+                    "custom_urls": str(data.get("custom_urls") or ""),
+                    "watermark": str(data.get("watermark") or ""),
+                    "sticker": str(data.get("sticker") or ""),
+                    "music": str(data.get("music") or ""),
+                }
+                cloud_runner._gh_request(
+                    f"https://api.github.com/repos/{repo}/actions/workflows/sigma_fan_clipper.yml/dispatches",
+                    tok,
+                    method="POST",
+                    body={"ref": "main", "inputs": inputs},
+                )
+                self._send_json(
+                    HTTPStatus.OK,
+                    {
+                        "ok": True,
+                        "message": f"Dispatched Sigma Fan Clipper on {repo} (uses shared YT_COOKIES_TXT secret)!",
+                    },
+                )
+                return
+
+            if parsed.path == "/api/fan/niches":
+                repo_root = BASE_DIR.parent.parent
+                niches_path = repo_root / "fan_editor" / "config" / "niches.json"
+                if not isinstance(data.get("niches"), list):
+                    self._send_json(HTTPStatus.BAD_REQUEST, {"ok": False, "error": "Invalid niches payload."})
+                    return
+                niches_path.parent.mkdir(parents=True, exist_ok=True)
+                niches_path.write_text(json.dumps(data, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+                self._send_json(
+                    HTTPStatus.OK,
+                    {
+                        "ok": True,
+                        "message": "Saved fan_editor/config/niches.json locally. Commit & push (or edit on Vercel) so GitHub Actions picks it up.",
+                    },
+                )
+                return
 
             if parsed.path == "/api/multi/niche":
                 import niche_manager

@@ -1,0 +1,128 @@
+name: Sigma Fan Clipper (Shared YT Cookies)
+
+on:
+  workflow_dispatch:
+    inputs:
+      niche:
+        description: "Niche slug (alakh-sir-aura, indian-sigma-hustle, epic-aura-moments, or all)"
+        required: true
+        default: "alakh-sir-aura"
+      count:
+        description: "Number of clips per niche (1-5)"
+        required: true
+        default: "1"
+      custom_urls:
+        description: "Optional YouTube URL(s) separated by space/comma (leave blank for auto search)"
+        required: false
+        default: ""
+      watermark:
+        description: "Optional watermark handle override (e.g. @yourpage)"
+        required: false
+        default: ""
+      sticker:
+        description: "Sticker pack override (blank=niche default, aura_blue_emoji, skull, crown, none)"
+        required: false
+        default: ""
+      music:
+        description: "Music style override (blank=niche default, phonk_hard, brazilian_funk, dark_sigma)"
+        required: false
+        default: ""
+
+permissions:
+  contents: write
+
+concurrency:
+  group: sigma-fan-clipper-run
+  cancel-in-progress: false
+
+defaults:
+  run:
+    working-directory: fan_editor
+
+jobs:
+  sigma-edit:
+    name: "Sigma Edit (${{ inputs.niche || 'alakh-sir-aura' }})"
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+
+    steps:
+      - name: Checkout one-line-clipper
+        uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 1
+
+      - name: Set up Python 3.11
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: "pip"
+          cache-dependency-path: fan_editor/pipeline/requirements.txt
+
+      - name: Set up Node.js 20 (for yt-dlp JS challenge solver)
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+
+      - name: Install FFmpeg & font packages
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq ffmpeg fonts-dejavu-core fonts-liberation fontconfig
+          fc-cache -f || true
+
+      - name: Cache Whisper model weights
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/huggingface
+          key: whisper-models-base-v1
+
+      - name: Install Python dependencies (latest yt-dlp + curl-cffi)
+        run: |
+          python3 -m pip install --upgrade pip -q
+          pip install -q -r pipeline/requirements.txt
+          pip install -q --upgrade "yt-dlp[default]" curl-cffi
+
+      - name: Restore shared YouTube cookies from YT_COOKIES_TXT secret
+        env:
+          YT_COOKIES_TXT: ${{ secrets.YT_COOKIES_TXT }}
+        run: |
+          if [ -n "$YT_COOKIES_TXT" ]; then
+            printf '%s\n' "$YT_COOKIES_TXT" > cookies.txt
+            chmod 600 cookies.txt
+            python3 -c 'from pathlib import Path; lines=Path("cookies.txt").read_text(encoding="utf-8",errors="ignore").splitlines(); rows=[l.split("\t") for l in lines if l and not l.startswith("#") and "\t" in l]; yt={r[5] for r in rows if len(r)>=7 and "youtube.com" in r[0]}; print(f"Shared cookies.txt restored: {len(rows)} entries | youtube={len(yt)}"); print("yt auth keys present:", [k for k in ("LOGIN_INFO","SAPISID","SID","__Secure-1PSID","__Secure-3PSID") if k in yt])'
+          else
+            echo "::warning::YT_COOKIES_TXT secret is not set on one-line-clipper."
+          fi
+
+      - name: Run Sigma discovery, Hinglish neon-glow edit & Release upload
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPO_OWNER: ${{ github.repository_owner }}
+          REPO_NAME: ${{ github.event.repository.name }}
+        run: |
+          python3 -m pipeline.run_cloud \
+            --niche "${{ github.event.inputs.niche || 'alakh-sir-aura' }}" \
+            --count "${{ github.event.inputs.count || '1' }}" \
+            --urls "${{ github.event.inputs.custom_urls || '' }}" \
+            --watermark "${{ github.event.inputs.watermark || '' }}" \
+            --sticker "${{ github.event.inputs.sticker || '' }}" \
+            --music "${{ github.event.inputs.music || '' }}"
+
+      - name: Clean up sensitive cookies file
+        if: always()
+        run: rm -f cookies.txt work/.yt_cookies.txt
+
+      - name: Commit updated fan_editor/data/catalog.json
+        if: always()
+        run: |
+          cd "$GITHUB_WORKSPACE"
+          if [ -n "$(git status --porcelain fan_editor/data/catalog.json)" ]; then
+            git config user.name "sigma-edits-bot"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git add fan_editor/data/catalog.json
+            git commit -m "chore(fan_editor): add new cloud sigma edits [skip ci]"
+            git pull --rebase origin main || true
+            git push origin main
+          else
+            echo "No catalog changes to commit."
+          fi

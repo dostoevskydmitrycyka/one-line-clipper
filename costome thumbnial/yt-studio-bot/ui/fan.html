@@ -1,0 +1,378 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>AutoHub — Fan / Sigma Clipper</title>
+  <style>
+    :root {
+      --bg: #07080d;
+      --panel: #0e1018;
+      --panel-2: #141724;
+      --line: #21263b;
+      --text: #f1f5f9;
+      --muted: #94a3b8;
+      --cyan: #38bdf8;
+      --pink: #ec4899;
+      --amber: #f59e0b;
+      --green: #22c55e;
+      --red: #ef4444;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", sans-serif;
+      background:
+        radial-gradient(ellipse 80% 45% at 50% -10%, rgba(56,189,248,.16), transparent 60%),
+        radial-gradient(ellipse 55% 35% at 90% 5%, rgba(236,72,153,.10), transparent 60%),
+        var(--bg);
+      color: var(--text);
+      min-height: 100vh;
+    }
+    .wrap { max-width: 1220px; margin: 0 auto; padding: 20px 22px 60px; }
+    .topbar {
+      display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
+      gap: 12px; padding: 14px 18px; border: 1px solid var(--line); border-radius: 16px;
+      background: rgba(14,16,24,.88); backdrop-filter: blur(12px);
+    }
+    .brand { display: flex; align-items: center; gap: 12px; }
+    .mark {
+      width: 40px; height: 40px; border-radius: 10px;
+      background: linear-gradient(135deg, var(--cyan), var(--pink), var(--amber));
+      display: grid; place-items: center; font-weight: 900; color: #07080d; font-size: 18px;
+    }
+    h1 { margin: 0; font-size: 18px; letter-spacing: .04em; }
+    .sub { font-size: 12px; color: var(--muted); margin-top: 2px; }
+    .actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+    .btn, a.btn {
+      display: inline-flex; align-items: center; gap: 6px; padding: 8px 14px;
+      border-radius: 10px; border: 1px solid var(--line); background: var(--panel-2);
+      color: var(--text); font-size: 12px; font-weight: 600; text-decoration: none; cursor: pointer;
+    }
+    .btn:hover { border-color: #475569; }
+    .btn.primary {
+      background: linear-gradient(90deg, var(--cyan), var(--pink), var(--amber));
+      color: #07080d; border: none;
+    }
+    .btn.primary:hover { filter: brightness(1.08); }
+    .grid { display: grid; gap: 16px; margin-top: 18px; }
+    .grid.cols-3 { grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); }
+    .grid.cols-2 { grid-template-columns: 1.15fr .85fr; }
+    @media (max-width: 900px) { .grid.cols-2 { grid-template-columns: 1fr; } }
+    .card {
+      border: 1px solid var(--line); border-radius: 16px; background: var(--panel); padding: 18px;
+    }
+    .card h2 { margin: 0 0 12px; font-size: 13px; text-transform: uppercase; letter-spacing: .12em; color: var(--muted); }
+    .stat-val { font-size: 26px; font-weight: 800; }
+    .stat-lbl { font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: .08em; }
+    .pill {
+      display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px;
+      border-radius: 999px; font-size: 11px; font-weight: 600;
+      border: 1px solid var(--line); background: var(--bg);
+    }
+    .dot { width: 8px; height: 8px; border-radius: 50%; display: inline-block; }
+    .ok .dot { background: var(--green); box-shadow: 0 0 8px var(--green); }
+    .warn .dot { background: var(--amber); box-shadow: 0 0 8px var(--amber); }
+    .err .dot { background: var(--red); }
+    label { display: block; font-size: 11px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); margin-bottom: 10px; }
+    input, select, textarea {
+      width: 100%; margin-top: 4px; padding: 8px 10px; border-radius: 9px;
+      border: 1px solid var(--line); background: var(--bg); color: var(--text); font-size: 12px;
+    }
+    input:focus, select:focus, textarea:focus { outline: none; border-color: var(--cyan); }
+    .row2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+    .row3 { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 10px; }
+    .run-item {
+      display: flex; align-items: center; justify-content: space-between; gap: 10px;
+      padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px;
+      background: var(--bg); margin-bottom: 8px; font-size: 12px;
+    }
+    .clip-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 14px; }
+    .clip-card {
+      border: 1px solid var(--line); border-radius: 14px; overflow: hidden; background: var(--bg);
+    }
+    .clip-card video, .clip-card img { width: 100%; aspect-ratio: 4/5; object-fit: cover; display: block; background: #000; }
+    .clip-meta { padding: 10px 12px; font-size: 12px; }
+    .clip-title { font-weight: 700; margin-bottom: 4px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .niche-box {
+      border: 1px solid var(--line); border-radius: 12px; background: var(--bg); padding: 14px; margin-bottom: 12px;
+    }
+    .toast {
+      margin-top: 10px; padding: 10px 12px; border-radius: 10px; font-size: 12px; display: none;
+      border: 1px solid var(--line); background: var(--panel-2);
+    }
+    .toast.show { display: block; }
+  </style>
+</head>
+<body>
+<div class="wrap">
+  <header class="topbar">
+    <div class="brand">
+      <div class="mark">⚡</div>
+      <div>
+        <h1>FAN / SIGMA CLIPPER</h1>
+        <div class="sub">Shared YouTube Secret (`YT_COOKIES_TXT`) · 100% Cloud GitHub Actions · `one-line-clipper`</div>
+      </div>
+    </div>
+    <div class="actions">
+      <a class="btn" href="/">&larr; AutoHub</a>
+      <a class="btn" href="/multi">50-Niche Hub</a>
+      <a class="btn" id="vercelLink" href="https://vercel.com/new" target="_blank" rel="noreferrer">Open Vercel &nearr;</a>
+      <a class="btn" id="ghLink" href="https://github.com/dostoevskydmitrycyka/one-line-clipper/actions" target="_blank" rel="noreferrer">GitHub Actions &nearr;</a>
+      <button class="btn" onclick="loadStatus()">Refresh</button>
+    </div>
+  </header>
+
+  <div class="grid cols-3">
+    <div class="card">
+      <div class="stat-lbl">Shared YT Secret Source</div>
+      <div style="margin-top:8px" id="secretPill"><span class="pill warn"><span class="dot"></span>Checking…</span></div>
+      <div class="sub" style="margin-top:6px" id="repoTxt">dostoevskydmitrycyka/one-line-clipper</div>
+    </div>
+    <div class="card">
+      <div class="stat-lbl">Cloud Rendered Clips</div>
+      <div class="stat-val" id="clipCount">0</div>
+      <div class="sub" id="lastMsg">—</div>
+    </div>
+    <div class="card">
+      <div class="stat-lbl">Niche Edit Pages</div>
+      <div class="stat-val" id="nicheCount">0</div>
+      <div class="sub">Configured in <code>fan_editor/config/niches.json</code></div>
+    </div>
+  </div>
+
+  <div class="grid cols-2">
+    <div class="card">
+      <h2>Dispatch Cloud Sigma Edit (Uses Shared YT_COOKIES_TXT)</h2>
+      <div class="row2">
+        <label>Niche Page
+          <select id="runNiche"></select>
+        </label>
+        <label>Clips Per Niche
+          <select id="runCount">
+            <option value="1">1 Clip</option>
+            <option value="2">2 Clips</option>
+            <option value="3">3 Clips</option>
+            <option value="5">5 Clips</option>
+          </select>
+        </label>
+      </div>
+      <label>Custom YouTube URL(s) (Optional — blank = auto-search internet)
+        <textarea id="runUrls" rows="2" placeholder="https://www.youtube.com/watch?v=..."></textarea>
+      </label>
+      <div class="row3">
+        <label>Watermark Override
+          <input id="runWatermark" placeholder="@yourhandle">
+        </label>
+        <label>Sticker Overlay
+          <select id="runSticker">
+            <option value="">Niche Default</option>
+            <option value="aura_blue_emoji">Blue Aura Emoji</option>
+            <option value="skull">Sigma Skull</option>
+            <option value="crown">Gold Crown</option>
+            <option value="none">None</option>
+          </select>
+        </label>
+        <label>Phonk Music Style
+          <select id="runMusic">
+            <option value="">Niche Default</option>
+            <option value="phonk_hard">Hard Drift Phonk</option>
+            <option value="brazilian_funk">Brazilian Funk</option>
+            <option value="dark_sigma">Dark Sigma Bass</option>
+          </select>
+        </label>
+      </div>
+      <button class="btn primary" onclick="triggerRun()" id="runBtn">⚡ Run Sigma Edit in Cloud</button>
+      <div class="toast" id="runToast"></div>
+    </div>
+
+    <div class="card">
+      <h2>Recent Cloud Runs (sigma_fan_clipper.yml)</h2>
+      <div id="runsList"><div class="sub">Loading recent GitHub Actions runs…</div></div>
+    </div>
+  </div>
+
+  <div class="card" style="margin-top:16px">
+    <h2>Cloud Rendered Clips (GitHub Releases CDN)</h2>
+    <div id="clipsGrid" class="clip-grid"><div class="sub">No clips yet — click "Run Sigma Edit in Cloud" above.</div></div>
+  </div>
+
+  <div class="card" style="margin-top:16px">
+    <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:12px;">
+      <h2 style="margin:0">Niche Pages &amp; Watermarks (fan_editor/config/niches.json)</h2>
+      <div class="actions">
+        <label style="margin:0;display:flex;align-items:center;gap:6px;text-transform:none;">
+          <span class="sub">Vercel URL:</span>
+          <input id="vercelInput" placeholder="https://your-app.vercel.app" style="width:240px;margin:0">
+        </label>
+        <button class="btn primary" onclick="saveNiches()">Save Config</button>
+      </div>
+    </div>
+    <div id="nichesWrap"></div>
+    <div class="toast" id="saveToast"></div>
+  </div>
+</div>
+
+<script>
+  let state = { nichesFile: null, catalog: null };
+
+  function showToast(id, msg, ok = true) {
+    const el = document.getElementById(id);
+    el.textContent = msg;
+    el.style.borderColor = ok ? "rgba(34,197,94,.45)" : "rgba(239,68,68,.5)";
+    el.style.color = ok ? "#bbf7d0" : "#fecaca";
+    el.classList.add("show");
+  }
+
+  async function loadStatus() {
+    const res = await fetch("/api/fan/status", { cache: "no-store" });
+    const data = await res.json();
+    state.nichesFile = data.niches_file;
+    state.catalog = data.catalog;
+
+    document.getElementById("repoTxt").textContent = data.repo || "dostoevskydmitrycyka/one-line-clipper";
+    document.getElementById("ghLink").href = `https://github.com/${data.repo}/actions/workflows/sigma_fan_clipper.yml`;
+    const vUrl = (data.niches_file?.defaults?.vercel_url || "").trim();
+    document.getElementById("vercelInput").value = vUrl;
+    document.getElementById("vercelLink").href = vUrl || "https://vercel.com/new";
+    document.getElementById("vercelLink").textContent = vUrl ? "Open Vercel Studio ↗" : "Deploy on Vercel ↗";
+
+    const sp = document.getElementById("secretPill");
+    if (data.has_gh_token && data.has_cookies_file) {
+      sp.innerHTML = `<span class="pill ok"><span class="dot"></span>Token + Cookies Ready (Shared)</span>`;
+    } else if (data.has_gh_token) {
+      sp.innerHTML = `<span class="pill warn"><span class="dot"></span>GitHub Token Ready (Uses Secret)</span>`;
+    } else {
+      sp.innerHTML = `<span class="pill err"><span class="dot"></span>Missing token in MyCliper cloud config</span>`;
+    }
+
+    const clips = data.catalog?.clips || [];
+    document.getElementById("clipCount").textContent = clips.length;
+    document.getElementById("lastMsg").textContent = data.catalog?.stats?.last_run_message || "Ready";
+
+    const niches = data.niches_file?.niches || [];
+    document.getElementById("nicheCount").textContent = niches.length;
+    const sel = document.getElementById("runNiche");
+    const prev = sel.value;
+    sel.innerHTML = `<option value="all">All Niches</option>` + niches.map(n => `<option value="${n.slug}">${n.name} (${n.aspect_ratio})</option>`).join("");
+    if (prev) sel.value = prev;
+
+    const runsEl = document.getElementById("runsList");
+    const runs = data.recent_runs || [];
+    if (!runs.length) {
+      runsEl.innerHTML = `<div class="sub">${data.runs_error || "No runs yet for sigma_fan_clipper.yml."}</div>`;
+    } else {
+      runsEl.innerHTML = runs.map(r => {
+        const cls = r.conclusion === "success" ? "ok" : (r.status === "completed" ? "err" : "warn");
+        return `<div class="run-item">
+          <div>
+            <div><strong>#${r.run_number || r.id}</strong> · ${r.display_title || r.name || "Sigma Edit"}</div>
+            <div class="sub">${r.status}${r.conclusion ? " / " + r.conclusion : ""} · ${r.created_at || ""}</div>
+          </div>
+          <div style="display:flex;align-items:center;gap:8px;">
+            <span class="pill ${cls}"><span class="dot"></span>${r.conclusion || r.status}</span>
+            <a class="btn" href="${r.html_url}" target="_blank" rel="noreferrer">Logs</a>
+          </div>
+        </div>`;
+      }).join("");
+    }
+
+    const cg = document.getElementById("clipsGrid");
+    if (!clips.length) {
+      cg.innerHTML = `<div class="sub">No clips rendered yet. Click "Run Sigma Edit in Cloud" to fetch from YouTube using YT_COOKIES_TXT and render your first sigma edit.</div>`;
+    } else {
+      cg.innerHTML = clips.map(c => `
+        <div class="clip-card">
+          <video controls preload="metadata" poster="${c.thumbnail_url || ""}" src="${c.video_url}"></video>
+          <div class="clip-meta">
+            <div class="clip-title" title="${c.title}">${c.title}</div>
+            <div class="sub">${c.niche_name} · ${c.edit?.duration || 0}s · Drop ${c.edit?.drop_time_sec || 0}s</div>
+            <div style="margin-top:8px;display:flex;gap:6px;">
+              <a class="btn" href="${c.video_url}" download>MP4</a>
+              <a class="btn" href="${c.source_url}" target="_blank" rel="noreferrer">Source</a>
+            </div>
+          </div>
+        </div>`).join("");
+    }
+
+    const nw = document.getElementById("nichesWrap");
+    nw.innerHTML = niches.map((n, i) => `
+      <div class="niche-box" data-idx="${i}">
+        <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:8px;">
+          <strong>${n.name} <span class="sub">(${n.slug})</span></strong>
+          <span class="pill"><span class="dot" style="background:${n.accent_color}"></span>${n.aspect_ratio} · ${n.caption_language}</span>
+        </div>
+        <div class="row3">
+          <label>Watermark Handle
+            <input data-field="watermark_text" data-idx="${i}" value="${(n.watermark_text || "").replace(/"/g, "&quot;")}" placeholder="@yourpage">
+          </label>
+          <label>Sticker Pack
+            <select data-field="sticker_pack" data-idx="${i}">
+              ${["aura_blue_emoji","skull","crown","none"].map(s => `<option value="${s}" ${n.sticker_pack===s?"selected":""}>${s}</option>`).join("")}
+            </select>
+          </label>
+          <label>Music Style
+            <select data-field="music_style" data-idx="${i}">
+              ${["phonk_hard","brazilian_funk","dark_sigma"].map(m => `<option value="${m}" ${n.music_style===m?"selected":""}>${m}</option>`).join("")}
+            </select>
+          </label>
+        </div>
+        <label>Auto-Search Queries (one per line)
+          <textarea rows="2" data-field="search_queries" data-idx="${i}">${(n.search_queries || []).join("\n")}</textarea>
+        </label>
+      </div>`).join("");
+  }
+
+  async function triggerRun() {
+    const btn = document.getElementById("runBtn");
+    btn.disabled = true;
+    try {
+      const res = await fetch("/api/fan/run", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          niche: document.getElementById("runNiche").value,
+          count: document.getElementById("runCount").value,
+          custom_urls: document.getElementById("runUrls").value,
+          watermark: document.getElementById("runWatermark").value,
+          sticker: document.getElementById("runSticker").value,
+          music: document.getElementById("runMusic").value,
+        }),
+      });
+      const data = await res.json();
+      showToast("runToast", data.message || data.error || "Done", Boolean(data.ok));
+      if (data.ok) setTimeout(loadStatus, 3500);
+    } catch (e) {
+      showToast("runToast", e.message, false);
+    } finally {
+      btn.disabled = false;
+    }
+  }
+
+  async function saveNiches() {
+    if (!state.nichesFile) return;
+    const next = structuredClone(state.nichesFile);
+    next.defaults.vercel_url = document.getElementById("vercelInput").value.trim();
+    document.querySelectorAll("[data-field]").forEach(el => {
+      const idx = Number(el.dataset.idx);
+      const f = el.dataset.field;
+      if (f === "search_queries") {
+        next.niches[idx][f] = el.value.split("\n").map(s => s.trim()).filter(Boolean);
+      } else {
+        next.niches[idx][f] = el.value.trim();
+      }
+    });
+    const res = await fetch("/api/fan/niches", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(next),
+    });
+    const data = await res.json();
+    showToast("saveToast", data.message || data.error || "Saved", Boolean(data.ok));
+    if (data.ok) loadStatus();
+  }
+
+  loadStatus();
+</script>
+</body>
+</html>
