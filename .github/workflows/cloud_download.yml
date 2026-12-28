@@ -38,6 +38,11 @@ on:
         required: false
         type: boolean
         default: false
+      storage_mode:
+        description: "artifact (direct to awake Mac, no B2) or b2 (bucket for asleep/low-disk Mac)"
+        required: false
+        type: string
+        default: "artifact"
 
 permissions:
   contents: read
@@ -174,8 +179,26 @@ jobs:
         if: always()
         run: rm -f cookies.txt
 
-      - name: Upload download to Backblaze B2 (primary, bypasses 500 MB artifact cap)
+      - name: Stage artifact directory at workspace root (primary when Mac is awake)
+        if: ${{ (inputs.storage_mode || 'artifact') != 'b2' }}
+        run: |
+          rm -rf "$GITHUB_WORKSPACE/cloud_dl"
+          if [ -d "cloud_dl" ]; then
+            cp -al cloud_dl "$GITHUB_WORKSPACE/cloud_dl" 2>/dev/null || cp -a cloud_dl "$GITHUB_WORKSPACE/cloud_dl"
+          fi
+
+      - name: Upload downloaded artifact (primary when Mac is awake)
+        id: gh_art
+        if: ${{ (inputs.storage_mode || 'artifact') != 'b2' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: mycliper-download
+          path: cloud_dl/**
+          retention-days: 1
+
+      - name: Upload download to Backblaze B2 (asleep/low-disk mode or artifact fallback)
         id: b2
+        if: ${{ inputs.storage_mode == 'b2' || steps.gh_art.outcome == 'failure' }}
         env:
           B2_KEY_ID: ${{ secrets.B2_KEY_ID }}
           B2_APP_KEY: ${{ secrets.B2_APP_KEY }}
@@ -205,14 +228,14 @@ jobs:
             echo "uploaded=false" >> "$GITHUB_OUTPUT"
           fi
 
-      - name: Stage artifact directory at workspace root (fallback)
-        if: ${{ steps.b2.outputs.uploaded != 'true' }}
+      - name: Stage artifact directory at workspace root (fallback when B2 fails)
+        if: ${{ inputs.storage_mode == 'b2' && steps.b2.outputs.uploaded != 'true' }}
         run: |
           rm -rf "$GITHUB_WORKSPACE/cloud_dl"
           if [ -d "cloud_dl" ]; then mv cloud_dl "$GITHUB_WORKSPACE/cloud_dl"; fi
 
-      - name: Upload downloaded artifact (fallback)
-        if: ${{ steps.b2.outputs.uploaded != 'true' }}
+      - name: Upload downloaded artifact (fallback when B2 fails)
+        if: ${{ inputs.storage_mode == 'b2' && steps.b2.outputs.uploaded != 'true' }}
         uses: actions/upload-artifact@v4
         with:
           name: mycliper-download
