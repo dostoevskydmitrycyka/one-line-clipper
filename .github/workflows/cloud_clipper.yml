@@ -54,6 +54,11 @@ on:
         required: false
         type: boolean
         default: false
+      storage_mode:
+        description: "artifact (direct to awake Mac with free space, no B2) or b2 (bucket for asleep/low-disk Mac)"
+        required: false
+        type: string
+        default: "artifact"
 
 permissions:
   contents: read
@@ -166,9 +171,31 @@ jobs:
           rm -f cookies.txt queue_state.json
           find cloud_output -type f \( -name '.tmp_*' -o -name '*.ass' -o -name '*.srt' -o -name '*.vtt' -o -name '*.part' \) -delete 2>/dev/null || true
 
-      - name: Upload finished clips to Backblaze B2 (primary, organized by target folder)
+      - name: Stage artifact directory at workspace root (primary when Mac is awake)
+        if: ${{ always() && (inputs.storage_mode || 'artifact') != 'b2' }}
+        run: |
+          rm -rf "$GITHUB_WORKSPACE/cloud_output"
+          if [ -d "cloud_output" ]; then
+            cp -al cloud_output "$GITHUB_WORKSPACE/cloud_output" 2>/dev/null || cp -a cloud_output "$GITHUB_WORKSPACE/cloud_output"
+          fi
+
+      - name: Upload finished clips artifact (primary when Mac is awake, auto-expires in 7 days)
+        id: gh_art
+        uses: actions/upload-artifact@v4
+        if: ${{ always() && (inputs.storage_mode || 'artifact') != 'b2' }}
+        with:
+          name: mycliper-clips-${{ inputs.job_id || github.run_id }}
+          path: |
+            cloud_output/**/*.mp4
+            cloud_output/*.mp4
+            cloud_output/**/thumbnails/*.png
+            cloud_output/thumbnails/*.png
+          if-no-files-found: warn
+          retention-days: 7
+
+      - name: Upload finished clips to Backblaze B2 (asleep/low-disk mode or artifact fallback)
         id: b2
-        if: always()
+        if: ${{ always() && (inputs.storage_mode == 'b2' || steps.gh_art.outcome == 'failure') }}
         env:
           B2_KEY_ID: ${{ secrets.B2_KEY_ID }}
           B2_APP_KEY: ${{ secrets.B2_APP_KEY }}
@@ -222,15 +249,15 @@ jobs:
             echo "uploaded=false" >> "$GITHUB_OUTPUT"
           fi
 
-      - name: Stage artifact directory at workspace root (fallback)
-        if: ${{ always() && steps.b2.outputs.uploaded == 'false' }}
+      - name: Stage artifact directory at workspace root (fallback when B2 fails)
+        if: ${{ always() && inputs.storage_mode == 'b2' && steps.b2.outputs.uploaded == 'false' }}
         run: |
           rm -rf "$GITHUB_WORKSPACE/cloud_output"
           if [ -d "cloud_output" ]; then mv cloud_output "$GITHUB_WORKSPACE/cloud_output"; fi
 
-      - name: Upload finished clips artifact (fallback, auto-expires in 7 days)
+      - name: Upload finished clips artifact (fallback when B2 fails, auto-expires in 7 days)
         uses: actions/upload-artifact@v4
-        if: ${{ always() && steps.b2.outputs.uploaded == 'false' }}
+        if: ${{ always() && inputs.storage_mode == 'b2' && steps.b2.outputs.uploaded == 'false' }}
         with:
           name: mycliper-clips-${{ inputs.job_id || github.run_id }}
           path: |
