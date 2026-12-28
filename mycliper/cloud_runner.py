@@ -730,8 +730,10 @@ def trigger_workflow(
     max_height: int = 1080,
     no_whisper: bool = True,
     target_folder: str = "",
+    storage_mode: str = "artifact",
 ) -> None:
     url = f"https://api.github.com/repos/{repo}/actions/workflows/{workflow}/dispatches"
+    eff_mode = "b2" if str(storage_mode).strip().lower() == "b2" else "artifact"
     inputs: Dict[str, Any] = {
         "video_url": video_url,
         "video_title": video_title[:180],
@@ -743,12 +745,23 @@ def trigger_workflow(
         "max_height": str(max_height if max_height > 0 else 1080),
         "no_whisper": bool(no_whisper),
         "force": bool(force),
+        "storage_mode": eff_mode,
     }
     payload = {
         "ref": ref,
         "inputs": inputs,
     }
-    _gh_request(url, token, method="POST", body=payload)
+    try:
+        _gh_request(url, token, method="POST", body=payload)
+    except urllib.error.HTTPError as exc:
+        if exc.code == 422 and "storage_mode" in inputs:
+            err_text = exc.read().decode("utf-8", errors="replace")
+            if "storage_mode" in err_text:
+                inputs.pop("storage_mode", None)
+                _gh_request(url, token, method="POST", body={"ref": ref, "inputs": inputs})
+                return
+            raise urllib.error.HTTPError(exc.url, exc.code, exc.msg, exc.headers, io.BytesIO(err_text.encode("utf-8")))
+        raise
 
 
 def find_latest_run(
@@ -968,6 +981,69 @@ def _has_youtube_login_info(cookies_path: Path) -> bool:
     except Exception:
         pass
     return False
+
+
+def preflight_check_youtube_cookies(
+    cookies_path: Optional[Path] = None,
+    probe_url: str = "",
+    timeout: int = 20,
+) -> tuple[bool, str]:
+    """
+    Fast pre-flight validation of local `cookies.txt` using a temporary copy so
+    `yt-dlp` never mutates the original file. Detects rotated/invalidated YouTube
+    sessions before wasting GitHub Actions runner minutes.
+    Fails open on unrelated network errors or missing yt-dlp.
+    """
+    if os.environ.get("GITHUB_ACTIONS") or os.environ.get("MYCLIPER_SKIP_COOKIE_PREFLIGHT") == "1":
+        return True, ""
+
+    target = Path(cookies_path) if cookies_path is not None else (BASE_DIR / "cookies.txt")
+    if not target.exists() or target.stat().st_size == 0 or not _has_youtube_login_info(target):
+        return False, (
+            "cookies.txt is missing or has no YouTube LOGIN_INFO cookie — "
+            "re-login in MyCliper or import fresh cookies.txt, then click 'Push Cookies -> GitHub'."
+        )
+
+    venv_ytdlp = BASE_DIR / ".venv" / "bin" / "yt-dlp"
+    ytdlp_bin = str(venv_ytdlp) if venv_ytdlp.exists() else (shutil.which("yt-dlp") or "")
+    if not ytdlp_bin:
+        return True, ""
+
+    url = (probe_url or "").strip() or "https://www.youtube.com/watch?v=jNQXAC9IVRw"
+    tmp_path = ""
+    try:
+        fd, tmp_path = tempfile.mkstemp(prefix="mycliper_ck_check_", suffix=".txt")
+        os.close(fd)
+        shutil.copy2(str(target), tmp_path)
+        proc = subprocess.run(
+            [ytdlp_bin, "--cookies", tmp_path, "--skip-download", "--print", "id", url],
+            capture_output=True,
+            text=True,
+            timeout=timeout,
+            check=False,
+        )
+        combined = ((proc.stdout or "") + "\n" + (proc.stderr or "")).lower()
+        if any(
+            marker in combined
+            for marker in (
+                "cookies are no longer valid",
+                "likely been rotated",
+                "sign in to confirm you",
+            )
+        ):
+            return False, (
+                "YouTube account cookies are rotated/invalid — "
+                "re-login in MyCliper or import fresh cookies.txt, then click 'Push Cookies -> GitHub'."
+            )
+    except Exception:
+        return True, ""
+    finally:
+        if tmp_path:
+            try:
+                os.unlink(tmp_path)
+            except OSError:
+                pass
+    return True, ""
 
 
 def sync_cookies_to_github(
@@ -1536,6 +1612,65 @@ def _inspect_run_failure_reason(repo: str, run_id: int, token: str) -> tuple[boo
         return False, _clean_failure_summary(False, str(exc))
 
 
+def _find_existing_run_for_video(video_url: str, channel_id: str = "") -> Optional[Dict[str, Any]]:
+    """
+    Prevent duplicate cloud clipping runs for the same YouTube video_id when an active
+    run (`queued`/`in_progress`) or an uncollected successful run is already waiting in
+    Backblaze B2 or GitHub Actions.
+    """
+    vid = _extract_yt_video_id(video_url)
+    if not vid or not RUNS_STATE_FILE.exists():
+        return None
+    try:
+        runs = json.loads(RUNS_STATE_FILE.read_text(encoding="utf-8")).get("runs", {})
+    except Exception:
+        return None
+    now = time.time()
+    for r in sorted(runs.values(), key=lambda x: float(x.get("updated_at") or 0.0), reverse=True):
+        if not isinstance(r, dict):
+            continue
+        if str(r.get("video_id") or "") != vid:
+            continue
+        if channel_id and r.get("channel_id") and str(r.get("channel_id")) != channel_id:
+            continue
+        status = str(r.get("status") or "")
+        conclusion = str(r.get("conclusion") or "")
+        extracted = int(r.get("extracted") or 0)
+        updated_at = float(r.get("updated_at") or 0.0)
+        # Skip if actively running within the last 2 hours
+        if status in ("queued", "in_progress") and (now - updated_at) < 7200:
+            return r
+        # Skip if already clipped cleanly and waiting in B2/GitHub (not yet downloaded)
+        if status == "completed" and conclusion == "success" and extracted == 0:
+            return r
+    return None
+
+
+def _pick_storage_mode(
+    dest_dir: Optional[Path] = None,
+    *,
+    mac_awake: bool = True,
+    min_free_gb: float = 5.0,
+) -> Tuple[str, float]:
+    """
+    Use free GitHub Actions Artifacts (direct to Mac folder, no Backblaze B2) when
+    the Mac is awake and has at least `min_free_gb` free. Only use `b2` when sleeping
+    or low on local disk space.
+    """
+    probe = Path(dest_dir).expanduser() if dest_dir else BASE_DIR
+    while not probe.exists() and probe != probe.parent:
+        probe = probe.parent
+    try:
+        free_gb = shutil.disk_usage(str(probe)).free / (1024 ** 3)
+    except Exception:
+        free_gb = 0.0
+    if mac_awake and free_gb >= min_free_gb:
+        return "artifact", free_gb
+    if b2_storage is not None and b2_storage.is_configured():
+        return "b2", free_gb
+    return "artifact", free_gb
+
+
 def _run_single_cloud_video(
     repo: str,
     workflow: str,
@@ -1556,12 +1691,37 @@ def _run_single_cloud_video(
     last_err = ""
     yt_auth_issue = False
 
+    if not os.environ.get("MYCLIPER_ALLOW_DUP_CLOUD"):
+        existing = _find_existing_run_for_video(url, channel_id)
+        if existing:
+            ex_rid = existing.get("run_id")
+            ex_status = existing.get("status")
+            msg = f"Skipped duplicate — video already {ex_status} on Run #{ex_rid} (waiting in B2/GitHub)"
+            log_fn(f"[Cloud] [{label}] {msg}")
+            return {
+                "ok": False,
+                "url": url,
+                "title": title,
+                "extracted": 0,
+                "run_id": ex_rid,
+                "error": msg,
+                "yt_auth_issue": False,
+                "stored_on_cloud": True,
+                "duplicate_skipped": True,
+            }
+
     for attempt in range(1, max_retries + 1):
         job_id = f"{re.sub(r'[^a-zA-Z0-9_-]+', '', channel_id) or 'ch'}-{uuid.uuid4().hex[:8]}"
         target_folder = _resolve_target_folder_slug(channel_id, dest_dir)
         b2_prefix = f"clips/{target_folder}/{job_id}/"
         art_name = f"{ARTIFACT_NAME}-{job_id}"
-        log_fn(f"[Cloud] [{label}] Dispatching runner (attempt {attempt}/{max_retries}, folder={target_folder}, job={job_id})...")
+        storage_mode, free_gb = _pick_storage_mode(dest_dir, mac_awake=True)
+        mode_note = (
+            f"direct to Mac, no B2 ({free_gb:.1f} GB free)"
+            if storage_mode == "artifact"
+            else f"B2 bucket fallback (low disk: {free_gb:.1f} GB free)"
+        )
+        log_fn(f"[Cloud] [{label}] Dispatching runner (attempt {attempt}/{max_retries}, folder={target_folder}, storage={storage_mode}: {mode_note}, job={job_id})...")
 
         existing_ids: Set[int] = set()
         try:
@@ -1585,6 +1745,7 @@ def _run_single_cloud_video(
                 max_height=max_height,
                 no_whisper=True,
                 target_folder=target_folder,
+                storage_mode=storage_mode,
             )
         except urllib.error.HTTPError as e:
             err_body = e.read().decode("utf-8", errors="replace")
@@ -1660,13 +1821,8 @@ def _run_single_cloud_video(
             time.sleep(12)
 
         extracted = 0
-        try:
-            extracted = _download_b2_prefix_with_marker(b2_prefix, dest_dir, run_id=run_id, log_fn=log_fn)
-        except Exception as b2_exc:
-            log_fn(f"[Cloud] [{label}] B2 pull warning: {b2_exc}; trying artifact fallback...")
-            extracted = 0
-
-        if extracted == 0:
+        b2_err = ""
+        if storage_mode == "artifact":
             try:
                 extracted = download_and_extract_artifact(repo, run_id, token, dest_dir, artifact_name=art_name)
             except Exception as dl_exc:
@@ -1674,17 +1830,50 @@ def _run_single_cloud_video(
                 last_err = f"Download/unzip failed: {dl_exc}"
                 log_fn(f"[Cloud] [{label}] {last_err}")
 
+            if extracted == 0:
+                try:
+                    extracted = _download_b2_prefix_with_marker(b2_prefix, dest_dir, run_id=run_id, log_fn=log_fn)
+                except Exception as b2_exc:
+                    b2_err = str(b2_exc)
+                    log_fn(f"[Cloud] [{label}] B2 fallback warning: {b2_err}")
+                    extracted = 0
+        else:
+            try:
+                extracted = _download_b2_prefix_with_marker(b2_prefix, dest_dir, run_id=run_id, log_fn=log_fn)
+            except Exception as b2_exc:
+                b2_err = str(b2_exc)
+                log_fn(f"[Cloud] [{label}] B2 pull warning: {b2_err}; trying artifact fallback...")
+                extracted = 0
+
+            if extracted == 0:
+                try:
+                    extracted = download_and_extract_artifact(repo, run_id, token, dest_dir, artifact_name=art_name)
+                except Exception as dl_exc:
+                    extracted = 0
+                    last_err = f"Download/unzip failed: {dl_exc}"
+                    log_fn(f"[Cloud] [{label}] {last_err}")
+
         if conclusion == "success" and extracted == 0:
-            # The cloud clip already SUCCEEDED (stored in B2 or GitHub artifact).
+            # The cloud clip already SUCCEEDED (stored in GitHub artifact or B2).
             # Never waste a re-clip when only the local download failed (e.g. Mac sleep).
             log_fn(f"[Cloud] [{label}] Retrying fresh download for already-completed Run #{run_id} (no re-clip)...")
             try:
-                extracted = _download_b2_prefix_with_marker(b2_prefix, dest_dir, run_id=run_id, log_fn=log_fn)
-                if extracted == 0:
+                if storage_mode == "artifact":
                     extracted = download_and_extract_artifact(
                         repo, run_id, token, dest_dir, artifact_name=art_name, force_fresh=True
                     )
+                    if extracted == 0 and not b2_err:
+                        extracted = _download_b2_prefix_with_marker(b2_prefix, dest_dir, run_id=run_id, log_fn=log_fn)
+                else:
+                    if not b2_err:
+                        extracted = _download_b2_prefix_with_marker(b2_prefix, dest_dir, run_id=run_id, log_fn=log_fn)
+                    if extracted == 0:
+                        extracted = download_and_extract_artifact(
+                            repo, run_id, token, dest_dir, artifact_name=art_name, force_fresh=True
+                        )
             except Exception as dl_exc2:
+                if "403" in str(dl_exc2) or "cap exceeded" in str(dl_exc2).lower() or "AccessDenied" in str(dl_exc2):
+                    b2_err = str(dl_exc2)
                 extracted = 0
                 last_err = f"Stored on cloud Run #{run_id} (download retry failed: {dl_exc2})"
                 log_fn(f"[Cloud] [{label}] {last_err}")
@@ -1695,7 +1884,12 @@ def _run_single_cloud_video(
             return {"ok": True, "url": url, "title": title, "extracted": extracted, "run_id": run_id, "error": "", "yt_auth_issue": False}
 
         if conclusion == "success" and extracted == 0:
-            msg = f"Clipped & stored on GitHub Run #{run_id} (7d) — run --collect-pending when back online"
+            if b2_err and ("403" in b2_err or "cap exceeded" in b2_err.lower() or "AccessDenied" in b2_err):
+                msg = f"Clipped & stored in Backblaze B2 (download blocked by B2 daily cap/403). Raise cap or wait for reset, then run --collect-pending (Run #{run_id})"
+            elif storage_mode == "b2":
+                msg = f"Clipped & stored in Backblaze B2 — run --collect-pending when back online (Run #{run_id})"
+            else:
+                msg = f"Clipped & stored on GitHub Run #{run_id} (7d) — run --collect-pending when back online"
             _record_run_state(run_id, status="completed", conclusion="success", extracted=0, error_summary=msg)
             log_fn(f"[Cloud] [{label}] {msg}")
             return {"ok": False, "url": url, "title": title, "extracted": 0, "run_id": run_id, "error": msg, "yt_auth_issue": False, "stored_on_cloud": True}
@@ -1760,6 +1954,30 @@ def dispatch_and_collect_cloud_videos(
 
     # Always ensure latest local cookies.txt & B2 secrets are synced before launching runners
     sync_cookies_to_github(cfg)
+    ck_ok, ck_reason = preflight_check_youtube_cookies(probe_url=str(valid_items[0].get("url", "")))
+    if not ck_ok:
+        log_fn(f"[CloudClipper] PRE-FLIGHT ABORT: {ck_reason}")
+        log_fn("[CloudClipper] Skipped dispatching GitHub Actions runners to avoid wasting retries.")
+        return {
+            "ok": False,
+            "completed": 0,
+            "failed": len(valid_items),
+            "extracted_total": 0,
+            "results": [
+                {
+                    "ok": False,
+                    "title": str(it.get("title") or it.get("url") or ""),
+                    "url": str(it.get("url") or ""),
+                    "run_id": None,
+                    "extracted": 0,
+                    "yt_auth_issue": True,
+                    "error": ck_reason,
+                }
+                for it in valid_items
+            ],
+            "yt_auth_issue": True,
+            "error": ck_reason,
+        }
     sync_b2_secrets_to_github(cfg)
     log_fn(
         f"[CloudClipper] Launching {len(valid_items)} parallel GitHub runner(s) "
@@ -1892,24 +2110,40 @@ def download_via_github(
     except Exception:
         pass
     started_at = time.time()
-    _report("downloading", 5.0, f"Starting GitHub Actions ({mode_clean}, {job_id})...")
-    _gh_request(
-        f"https://api.github.com/repos/{repo}/actions/workflows/{wf}/dispatches",
-        token,
-        method="POST",
-        body={
-            "ref": ref,
-            "inputs": {
-                "video_url": url,
-                "job_id": job_id,
-                "mode": mode_clean,
-                "quality": quality_clean,
-                "extract_captions": bool(extract_captions),
-                "sub_lang": sub_lang,
-                "as_txt": bool(as_txt),
-            },
-        },
-    )
+    dl_storage_mode, _ = _pick_storage_mode(dest_dir, mac_awake=True)
+    _report("downloading", 5.0, f"Starting GitHub Actions ({mode_clean}, storage={dl_storage_mode}, {job_id})...")
+    dl_inputs: Dict[str, Any] = {
+        "video_url": url,
+        "job_id": job_id,
+        "mode": mode_clean,
+        "quality": quality_clean,
+        "extract_captions": bool(extract_captions),
+        "sub_lang": sub_lang,
+        "as_txt": bool(as_txt),
+        "storage_mode": dl_storage_mode,
+    }
+    try:
+        _gh_request(
+            f"https://api.github.com/repos/{repo}/actions/workflows/{wf}/dispatches",
+            token,
+            method="POST",
+            body={"ref": ref, "inputs": dl_inputs},
+        )
+    except urllib.error.HTTPError as exc:
+        if exc.code == 422 and "storage_mode" in dl_inputs:
+            err_text = exc.read().decode("utf-8", errors="replace")
+            if "storage_mode" in err_text:
+                dl_inputs.pop("storage_mode", None)
+                _gh_request(
+                    f"https://api.github.com/repos/{repo}/actions/workflows/{wf}/dispatches",
+                    token,
+                    method="POST",
+                    body={"ref": ref, "inputs": dl_inputs},
+                )
+            else:
+                raise urllib.error.HTTPError(exc.url, exc.code, exc.msg, exc.headers, io.BytesIO(err_text.encode("utf-8")))
+        else:
+            raise
 
     run = None
     for _ in range(25):
@@ -1958,8 +2192,13 @@ def download_via_github(
             break
         time.sleep(8)
 
-    # Primary path: pull directly from Backblaze B2 (bypasses 500 MB GitHub artifact cap)
-    if b2_storage is not None and b2_storage.is_configured():
+    # When Mac is awake (artifact mode), skip B2 completely unless no GitHub Artifact is found.
+    should_try_b2_first = (
+        dl_storage_mode == "b2"
+        and b2_storage is not None
+        and b2_storage.is_configured()
+    )
+    if should_try_b2_first:
         try:
             _report("downloading", 80.0, "Pulling download from Backblaze B2...")
             def _on_b2_prog(done: int, total: int, fname: str) -> None:
@@ -2093,6 +2332,16 @@ def dispatch_cloud_videos_only(
         return {"ok": True, "dispatched": 0, "runs": []}
 
     sync_cookies_to_github(cfg)
+    ck_ok, ck_reason = preflight_check_youtube_cookies(probe_url=str(valid_items[0].get("url", "")))
+    if not ck_ok:
+        log_fn(f"[CloudClipper] PRE-FLIGHT ABORT: {ck_reason}")
+        return {
+            "ok": False,
+            "dispatched": 0,
+            "runs": [],
+            "yt_auth_issue": True,
+            "error": ck_reason,
+        }
     sync_b2_secrets_to_github(cfg)
     target_folder = _resolve_target_folder_slug(channel_id)
     dispatched: list[Dict[str, Any]] = []
@@ -2100,6 +2349,14 @@ def dispatch_cloud_videos_only(
         url = str(it.get("url", "")).strip()
         title = str(it.get("title") or url).strip()
         ts = str(it.get("timestamps", "")).strip()
+        if not os.environ.get("MYCLIPER_ALLOW_DUP_CLOUD"):
+            existing = _find_existing_run_for_video(url, channel_id)
+            if existing:
+                log_fn(
+                    f"[Cloud] Skipped duplicate '{_short_video_label(title)}' — "
+                    f"already {existing.get('status')} on Run #{existing.get('run_id')}"
+                )
+                continue
         job_id = f"{re.sub(r'[^a-zA-Z0-9_-]+', '', channel_id) or 'ch'}-{uuid.uuid4().hex[:8]}"
         b2_prefix = f"clips/{target_folder}/{job_id}/"
         existing_ids: Set[int] = set()
@@ -2108,6 +2365,7 @@ def dispatch_cloud_videos_only(
         except Exception:
             pass
         started_at = time.time()
+        storage_mode, _ = _pick_storage_mode(mac_awake=False)
         trigger_workflow(
             repo=repo,
             workflow=workflow,
@@ -2122,6 +2380,7 @@ def dispatch_cloud_videos_only(
             max_height=eff_max_height,
             no_whisper=True,
             target_folder=target_folder,
+            storage_mode=storage_mode,
         )
         run = None
         for _ in range(15):

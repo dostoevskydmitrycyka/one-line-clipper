@@ -21,6 +21,7 @@ import sys
 import threading
 import time
 import webbrowser
+from collections import deque
 from datetime import datetime, timedelta
 from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -65,17 +66,20 @@ from idea_scraper import (
 )
 from image_to_reel import convert_images_in_folder, get_pending_images
 from live_preview import (
+    allocate_free_port,
     check_and_clear_profile_lock,
     cleanup_profile_chrome_processes,
     clear_manual_preview_meta,
     clear_preview,
     focus_chrome_pid,
+    get_clean_chrome_user_agent,
     get_preview_image_path,
     is_cdp_port_open,
     list_live_previews,
     notify_macos,
     set_preview_headless_meta,
     terminate_chrome_pid,
+    write_live_cdp_login_meta,
     write_manual_preview_meta,
 )
 from meta_uploader import (
@@ -131,6 +135,10 @@ LOGGER = setup_logging()
 ACTIVE_JOBS: dict[str, str] = {}
 LAST_STATUS: dict[str, dict[str, str]] = {}
 JOBS_LOCK = threading.Lock()
+SCRAPER_QUEUE_CONCURRENCY = 1
+SCRAPER_QUEUE: deque[dict[str, Any]] = deque()
+SCRAPER_QUEUE_COND = threading.Condition(JOBS_LOCK)
+SCRAPER_WORKERS_STARTED = 0
 AUTO_UPLOAD_LOCK = threading.Lock()
 AUTO_UPLOAD_SCAN_LOCK = threading.Lock()
 AUTO_UPLOAD_COOLDOWNS: dict[str, dict[str, Any]] = {}
@@ -1159,6 +1167,94 @@ def run_background_subprocess(
     return True, None
 
 
+def _refresh_scraper_queue_labels_locked() -> None:
+    """Update ACTIVE_JOBS labels for queued scrapers (caller must hold JOBS_LOCK)."""
+    for idx, item in enumerate(SCRAPER_QUEUE, start=1):
+        jk = item["job_key"]
+        if jk in ACTIVE_JOBS:
+            ACTIVE_JOBS[jk] = f"Queued (#{idx}) — {item['label']}"
+
+
+def _scraper_queue_worker() -> None:
+    """Drain SCRAPER_QUEUE sequentially so launching all scrapers never spikes CPU/RAM."""
+    while True:
+        with SCRAPER_QUEUE_COND:
+            while not SCRAPER_QUEUE:
+                SCRAPER_QUEUE_COND.wait()
+            item = SCRAPER_QUEUE.popleft()
+            job_key = item["job_key"]
+            label = item["label"]
+            ACTIVE_JOBS[job_key] = label
+            _refresh_scraper_queue_labels_locked()
+            remaining = len(SCRAPER_QUEUE)
+
+        LOGGER.info("[scraper-queue] Starting %s (%d remaining in queue).", job_key, remaining)
+        script_name = item["script_name"]
+        args = item["args"]
+        done_message = item["done_message"]
+        log_filename = item["log_filename"]
+        try:
+            cmd = _caffeinate_cmd([sys.executable, str(BASE_DIR / script_name), *args])
+            proc = subprocess.run(
+                cmd,
+                cwd=str(BASE_DIR),
+                stdin=subprocess.DEVNULL,
+                start_new_session=True,
+                check=False,
+            )
+            with JOBS_LOCK:
+                if proc.returncode == 0:
+                    LAST_STATUS[job_key] = {"status": "ok", "message": done_message}
+                else:
+                    tail = [line for line in get_tail_logs(15, filename=log_filename) if "[ERROR]" in line]
+                    msg = tail[-1] if tail else f"Task exited with code {proc.returncode}. Check Activity Log."
+                    LAST_STATUS[job_key] = {"status": "error", "message": msg}
+        except Exception as exc:
+            LOGGER.error("[scraper-queue] %s raised exception: %s", job_key, exc)
+            with JOBS_LOCK:
+                LAST_STATUS[job_key] = {"status": "error", "message": str(exc)}
+        finally:
+            with JOBS_LOCK:
+                ACTIVE_JOBS.pop(job_key, None)
+
+
+def enqueue_scraper_subprocess(
+    job_key: str,
+    label: str,
+    script_name: str,
+    args: list[str],
+    done_message: str = "Scrape finished.",
+    log_filename: str = "idea_scraper.log",
+) -> tuple[bool, str | None, int]:
+    """Queue a scraper subprocess for ordered execution (returns ok, existing_label, queue_pos)."""
+    global SCRAPER_WORKERS_STARTED
+    with SCRAPER_QUEUE_COND:
+        if job_key in ACTIVE_JOBS:
+            return False, ACTIVE_JOBS[job_key], 0
+        SCRAPER_QUEUE.append(
+            {
+                "job_key": job_key,
+                "label": label,
+                "script_name": script_name,
+                "args": list(args),
+                "done_message": done_message,
+                "log_filename": log_filename,
+            }
+        )
+        pos = len(SCRAPER_QUEUE)
+        ACTIVE_JOBS[job_key] = f"Queued (#{pos}) — {label}"
+        LAST_STATUS.pop(job_key, None)
+        while SCRAPER_WORKERS_STARTED < SCRAPER_QUEUE_CONCURRENCY:
+            SCRAPER_WORKERS_STARTED += 1
+            threading.Thread(
+                target=_scraper_queue_worker,
+                name=f"scraper-queue-worker-{SCRAPER_WORKERS_STARTED}",
+                daemon=True,
+            ).start()
+        SCRAPER_QUEUE_COND.notify()
+    return True, None, pos
+
+
 def run_in_local_terminal(
     job_key: str,
     label: str,
@@ -1291,21 +1387,18 @@ def _find_native_chrome_bin() -> str | None:
 
 
 IDLE_CHROME_TIMEOUT_SEC = int(os.environ.get("AUTOHUB_IDLE_CHROME_SEC", "120"))
+MAX_MANUAL_CHROME_OPEN_SEC = int(os.environ.get("AUTOHUB_MAX_CHROME_SEC", "300"))
 MANUAL_CHROME_LOCK = threading.Lock()
 MANUAL_CHROME_PROCS: dict[str, dict[str, Any]] = {}
 
 
 def _profile_activity_mtime(profile_dir: Path) -> float:
-    """Return latest modification time of lightweight Chrome activity files."""
+    """Return latest mtime of user-activity Chrome files (excludes background-churned Cookies/Local State)."""
     latest = 0.0
     candidates = [
         profile_dir / "Default" / "History",
-        profile_dir / "Default" / "Cookies",
-        profile_dir / "Default" / "Network" / "Cookies",
-        profile_dir / "Default" / "Preferences",
         profile_dir / "Default" / "Current Session",
         profile_dir / "Default" / "Sessions",
-        profile_dir / "Local State",
     ]
     for path in candidates:
         try:
@@ -1354,13 +1447,14 @@ def _manual_chrome_watchdog_loop() -> None:
                     MANUAL_CHROME_PROCS.pop(job_key, None)
                     continue
                 pdir = Path(info["profile_dir"])
+                opened_ts = float(info.setdefault("opened_ts", info.get("last_active_ts") or now))
                 cur_mt = _profile_activity_mtime(pdir)
                 if cur_mt > float(info.get("last_mtime") or 0.0):
                     info["last_mtime"] = cur_mt
                     info["last_active_ts"] = now
-                    continue
                 idle_sec = now - float(info.get("last_active_ts") or now)
-                if idle_sec >= IDLE_CHROME_TIMEOUT_SEC:
+                open_sec = now - opened_ts
+                if idle_sec >= IDLE_CHROME_TIMEOUT_SEC or open_sec >= MAX_MANUAL_CHROME_OPEN_SEC:
                     if _is_pid_frontmost_macos(pid):
                         info["last_active_ts"] = now
                         continue
@@ -1437,7 +1531,192 @@ def _resolve_profile_meta(bot: str, profile_id: str, preferred_url: str = "") ->
             "browser_channel": str(cfg.get("browser_channel", "chrome")),
             "start_url": pref or _resolve_target_url(active_prov, None, pcfg),
         }
+    if bot_l == "multi" and "__" in pid:
+        import niche_manager
+        from platform_uploaders.browser_uploaders import PLATFORM_URLS
+        nid, plat_id = pid.split("__", 1)
+        matrix = niche_manager.load_matrix()
+        ncfg = (matrix.get("niches") or {}).get(nid) or {}
+        pcfg = (ncfg.get("platforms") or {}).get(plat_id) or {}
+        prof_dir = str(pcfg.get("profile_dir") or "").strip()
+        if not prof_dir:
+            return None
+        return {
+            "bot": "multi",
+            "profile_id": pid,
+            "job_key": f"multi:{pid}",
+            "label": f"{ncfg.get('name') or nid} · {plat_id}",
+            "profile_dir": prof_dir,
+            "browser_channel": str(matrix.get("browser_channel", "chrome")),
+            "start_url": pref or PLATFORM_URLS.get(plat_id, "https://www.google.com"),
+        }
     return None
+
+
+def _resolve_multi_target(niche_id: str, platform_id: str, account_id: str = "") -> tuple[dict[str, Any] | None, str | None]:
+    """Resolve (profile_meta, error) for any niche+platform in the 50-Niche Hub."""
+    import niche_manager
+    from platform_uploaders.browser_uploaders import PLATFORM_URLS
+
+    nid = str(niche_id or "").strip()
+    plat_id = str(platform_id or "").strip().lower()
+    acct_id = str(account_id or "").strip()
+    matrix = niche_manager.load_matrix()
+    ncfg = (matrix.get("niches") or {}).get(nid)
+    if not ncfg:
+        return None, f"Niche '{nid}' not found."
+    pcfg = (ncfg.get("platforms") or {}).get(plat_id) or {}
+
+    if plat_id == "youtube":
+        cid = acct_id or str(pcfg.get("channel_id") or "").strip()
+        if not cid:
+            return None, "No YouTube account linked yet. Pick one or click '+ New Account'."
+        meta = _resolve_profile_meta("yt", cid)
+        if not meta:
+            return None, f"YouTube account '{cid}' not found in channels.json."
+        return meta, None
+
+    if plat_id == "meta":
+        aid = acct_id or str(pcfg.get("meta_account_id") or "").strip()
+        if not aid:
+            return None, "No Instagram/Meta account linked yet. Pick one or click '+ New Account'."
+        meta = _resolve_profile_meta("meta", aid)
+        if not meta:
+            return None, f"Meta account '{aid}' not found in meta_accounts.json."
+        return meta, None
+
+    prof_dir = str(pcfg.get("profile_dir") or "").strip()
+    if not prof_dir:
+        return None, f"No browser profile_dir configured for {nid}/{plat_id}."
+    url = PLATFORM_URLS.get(plat_id, "https://www.google.com")
+    return {
+        "bot": "multi",
+        "profile_id": f"{nid}__{plat_id}",
+        "job_key": f"multi:{nid}__{plat_id}",
+        "label": f"{ncfg.get('name') or nid} · {plat_id}",
+        "profile_dir": prof_dir,
+        "browser_channel": str(matrix.get("browser_channel", "chrome")),
+        "start_url": url,
+    }, None
+
+
+def open_live_cdp_login_browser(
+    job_key: str,
+    profile_dir_str: str,
+    start_url: str,
+    bot: str,
+    profile_id: str,
+    label: str,
+    replace: bool = False,
+) -> tuple[bool, dict[str, Any]]:
+    """Launch an isolated headless Chrome with loopback CDP so the user can log in inside a live UI box."""
+    # Reuse an already-running live CDP session for this exact profile.
+    existing = _get_live_cdp_item(bot, profile_id)
+    if existing is not None:
+        return True, {
+            "ok": True,
+            "reused": True,
+            "bot": bot,
+            "profile_id": profile_id,
+            "label": label,
+            "url": str(existing.get("url") or start_url),
+            "message": f"Reconnected to live box for {label}.",
+        }
+
+    native_chrome = _find_native_chrome_bin()
+    if not native_chrome:
+        return False, {"ok": False, "error": "Google Chrome binary not found on this Mac."}
+
+    profile_dir = Path(profile_dir_str).expanduser().resolve()
+    profile_dir.mkdir(parents=True, exist_ok=True)
+    locked, lock_pid = check_and_clear_profile_lock(profile_dir)
+    if locked and lock_pid:
+        if not replace:
+            return False, {
+                "ok": False,
+                "locked": True,
+                "chrome_pid": lock_pid,
+                "error": f"Profile '{profile_id}' is already open in Chrome (PID {lock_pid}). Close it first or focus that window.",
+            }
+        try:
+            terminate_chrome_pid(lock_pid, timeout=4.0)
+        except Exception:
+            pass
+        cleanup_profile_chrome_processes(profile_dir, timeout=2.5)
+        with MANUAL_CHROME_LOCK:
+            MANUAL_CHROME_PROCS.pop(job_key, None)
+
+    cdp_port = allocate_free_port()
+    ua = get_clean_chrome_user_agent()
+    cmd = [
+        native_chrome,
+        "--headless=new",
+        f"--user-data-dir={profile_dir}",
+        "--remote-debugging-address=127.0.0.1",
+        f"--remote-debugging-port={cdp_port}",
+        "--disable-blink-features=AutomationControlled",
+        "--disable-dev-shm-usage",
+        "--window-size=1280,860",
+        "--mute-audio",
+        "--no-first-run",
+        "--no-default-browser-check",
+        f"--user-agent={ua}",
+    ]
+    if sys.platform == "darwin":
+        cmd.append("--use-mock-keychain")
+    cmd.append(start_url)
+
+    proc = subprocess.Popen(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    # Wait briefly for the loopback CDP port to come up.
+    ready = False
+    for _ in range(30):
+        if is_cdp_port_open(cdp_port, timeout=0.2):
+            ready = True
+            break
+        if proc.poll() is not None:
+            break
+        time.sleep(0.15)
+
+    if not ready:
+        try:
+            terminate_chrome_pid(proc.pid, timeout=2.0)
+        except Exception:
+            pass
+        return False, {"ok": False, "error": "Could not start live Chrome box (CDP port did not open). Try 'Chrome Window' instead."}
+
+    now_ts = time.time()
+    with MANUAL_CHROME_LOCK:
+        MANUAL_CHROME_PROCS[job_key] = {
+            "proc": proc,
+            "pid": proc.pid,
+            "profile_dir": str(profile_dir),
+            "bot": bot,
+            "profile_id": profile_id,
+            "label": label,
+            "opened_at": now_ts,
+            "last_active_ts": now_ts,
+            "last_mtime": _profile_activity_mtime(profile_dir),
+        }
+    write_live_cdp_login_meta(
+        bot=bot,
+        profile_id=profile_id,
+        label=label,
+        url=start_url,
+        chrome_pid=proc.pid,
+        cdp_port=cdp_port,
+        status="needs_login",
+        message="Live Login Box active — sign in directly inside the box.",
+    )
+    return True, {
+        "ok": True,
+        "bot": bot,
+        "profile_id": profile_id,
+        "label": label,
+        "url": start_url,
+        "cdp_port": cdp_port,
+        "chrome_pid": proc.pid,
+        "message": f"Live box started for {label}. Sign in and click Close & Save when done.",
+    }
 
 
 def _cdp_find_page_ws(cdp_port: int) -> dict[str, Any] | None:
@@ -2508,6 +2787,57 @@ class DashboardHandler(BaseHTTPRequestHandler):
                 self._send_json(HTTPStatus.INTERNAL_SERVER_ERROR, {"error": str(exc)})
             return
 
+        if parsed.path == "/api/multi/accounts":
+            try:
+                yt_cfg = load_config()
+                meta_cfg = load_meta_config()
+                previews = {
+                    (str(p.get("bot") or ""), str(p.get("profile_id") or "")): p
+                    for p in list_live_previews()
+                }
+                yt_list = []
+                for cid, ccfg in (yt_cfg.get("channels") or {}).items():
+                    pdir = Path(str(ccfg.get("profile_dir") or "")).expanduser()
+                    pv = previews.get(("yt", cid)) or {}
+                    yt_list.append({
+                        "id": cid,
+                        "name": str(ccfg.get("name") or cid),
+                        "profile_dir": str(pdir),
+                        "profile_exists": pdir.exists() and (pdir / "Default").exists(),
+                        "live_cdp": bool(pv.get("live_cdp")),
+                        "chrome_open": bool(pv.get("chrome_open")),
+                        "status": str(pv.get("status") or ""),
+                    })
+                meta_list = []
+                for aid, acfg in (meta_cfg.get("accounts") or {}).items():
+                    pdir = Path(str(acfg.get("profile_dir") or "")).expanduser()
+                    pv = previews.get(("meta", aid)) or {}
+                    meta_list.append({
+                        "id": aid,
+                        "name": str(acfg.get("name") or aid),
+                        "profile_dir": str(pdir),
+                        "profile_exists": pdir.exists() and (pdir / "Default").exists(),
+                        "live_cdp": bool(pv.get("live_cdp")),
+                        "chrome_open": bool(pv.get("chrome_open")),
+                        "status": str(pv.get("status") or ""),
+                    })
+                active_live = [
+                    {
+                        "bot": p.get("bot"),
+                        "profile_id": p.get("profile_id"),
+                        "label": p.get("label") or p.get("profile_id"),
+                        "url": p.get("url") or "",
+                        "mode": p.get("mode") or "",
+                        "status": p.get("status") or "",
+                    }
+                    for p in list_live_previews()
+                    if p.get("live_cdp")
+                ]
+                self._send_json(HTTPStatus.OK, {"ok": True, "youtube": yt_list, "meta": meta_list, "live_boxes": active_live})
+            except Exception as exc:
+                self._send_json(HTTPStatus.INTERNAL_SERVER_ERROR, {"error": str(exc)})
+            return
+
         if parsed.path == "/api/multi/matrix":
             try:
                 import niche_manager
@@ -2753,23 +3083,149 @@ class DashboardHandler(BaseHTTPRequestHandler):
                 self._send_json(HTTPStatus.OK, {"ok": True, "pid": proc.pid, "log_path": str(log_path)})
                 return
 
-            if parsed.path == "/api/multi/login":
+            if parsed.path == "/api/multi/create-account":
                 import niche_manager
-                from platform_uploaders.browser_uploaders import open_login_browser
-                nid = str(data.get("niche_id", "")).strip()
-                pid = str(data.get("platform_id", "")).strip()
-                matrix = niche_manager.load_matrix()
-                pcfg = matrix.get("niches", {}).get(nid, {}).get("platforms", {}).get(pid, {})
-                prof_dir = str(pcfg.get("profile_dir", "")).strip()
-                if not prof_dir:
-                    self._send_json(HTTPStatus.BAD_REQUEST, {"ok": False, "error": f"No browser profile_dir for {nid}/{pid}"})
+                platform_id = str(data.get("platform_id") or "").strip().lower()
+                niche_id = str(data.get("niche_id") or "").strip()
+                raw_id = str(data.get("account_id") or data.get("name") or "").strip()
+                display_name = str(data.get("name") or raw_id).strip()
+                acct_id = re.sub(r"[^a-zA-Z0-9_-]+", "_", raw_id.lower()).strip("_")
+                if not acct_id:
+                    self._send_json(HTTPStatus.BAD_REQUEST, {"ok": False, "error": "Account name or ID is required."})
                     return
-                threading.Thread(
-                    target=open_login_browser,
-                    kwargs={"platform_id": pid, "profile_dir": prof_dir, "browser_channel": str(matrix.get("browser_channel", "chrome"))},
-                    daemon=True,
-                ).start()
-                self._send_json(HTTPStatus.OK, {"ok": True, "niche_id": nid, "platform_id": pid, "profile_dir": prof_dir})
+                matrix = niche_manager.load_matrix()
+                ncfg = (matrix.get("niches") or {}).get(niche_id) or {}
+                video_folder = str(data.get("video_folder") or ncfg.get("video_folder") or "").strip()
+                default_desc = str(data.get("default_description") or ncfg.get("default_description") or "").strip()
+                profile_dir = str((BASE_DIR / "profiles" / acct_id).resolve())
+                Path(profile_dir).mkdir(parents=True, exist_ok=True)
+
+                if platform_id == "youtube":
+                    yt_cfg = load_config()
+                    channels = yt_cfg.setdefault("channels", {})
+                    if acct_id not in channels:
+                        channels[acct_id] = {
+                            "name": display_name or acct_id,
+                            "video_folder": video_folder or str((BASE_DIR / "videos" / acct_id).resolve()),
+                            "thumbnail_folder": "",
+                            "profile_dir": profile_dir,
+                            "quantity_per_run": int(ncfg.get("max_clips_per_run") or 15),
+                            "schedule_time": "18:00",
+                            "visibility": "schedule",
+                            "publish_start_date": datetime.now().strftime("%Y-%m-%d"),
+                            "publish_slots": ["15:00", "18:00"],
+                            "schedule_slot_index": 0,
+                            "made_for_kids": False,
+                            "default_description": default_desc,
+                            "after_upload": "shared_delete" if video_folder else "delete",
+                            "sort_order": str(ncfg.get("sort_order") or "oldest_first"),
+                        }
+                        save_config(yt_cfg)
+                    if niche_id and niche_id in matrix.get("niches", {}):
+                        matrix["niches"][niche_id].setdefault("platforms", {}).setdefault("youtube", {})
+                        matrix["niches"][niche_id]["platforms"]["youtube"]["channel_id"] = acct_id
+                        matrix["niches"][niche_id]["platforms"]["youtube"]["enabled"] = True
+                        niche_manager.save_matrix(matrix)
+                    self._send_json(HTTPStatus.OK, {"ok": True, "platform_id": "youtube", "account_id": acct_id, "profile_dir": profile_dir, "bot": "yt"})
+                    return
+
+                if platform_id == "meta":
+                    meta_cfg = load_meta_config()
+                    accounts = meta_cfg.setdefault("accounts", {})
+                    if acct_id not in accounts:
+                        accounts[acct_id] = {
+                            "name": display_name or acct_id,
+                            "meta_business_url": DEFAULT_META_URL,
+                            "video_folder": video_folder or str((BASE_DIR / "videos" / acct_id).resolve()),
+                            "thumbnail_folder": "",
+                            "image_watch_folder": "",
+                            "reel_duration_seconds": 8.0,
+                            "delete_source_images": True,
+                            "profile_dir": profile_dir,
+                            "post_to": str(data.get("post_to") or "both"),
+                            "share_to_feed": True,
+                            "visibility": "schedule",
+                            "publish_start_date": datetime.now().strftime("%Y-%m-%d"),
+                            "publish_slots": ["10:00", "13:00", "16:00", "19:00", "22:00"],
+                            "schedule_slot_index": 0,
+                            "max_days_ahead": 28,
+                            "quantity_per_run": int(ncfg.get("max_clips_per_run") or 15),
+                            "schedule_time": "18:30",
+                            "default_description": default_desc,
+                            "after_upload": "shared_delete" if video_folder else "delete",
+                            "sort_order": str(ncfg.get("sort_order") or "oldest_first"),
+                        }
+                        save_meta_config(meta_cfg)
+                    if niche_id and niche_id in matrix.get("niches", {}):
+                        matrix["niches"][niche_id].setdefault("platforms", {}).setdefault("meta", {})
+                        matrix["niches"][niche_id]["platforms"]["meta"]["meta_account_id"] = acct_id
+                        matrix["niches"][niche_id]["platforms"]["meta"]["enabled"] = True
+                        niche_manager.save_matrix(matrix)
+                    self._send_json(HTTPStatus.OK, {"ok": True, "platform_id": "meta", "account_id": acct_id, "profile_dir": profile_dir, "bot": "meta"})
+                    return
+
+                self._send_json(HTTPStatus.BAD_REQUEST, {"ok": False, "error": f"Unsupported account creation for '{platform_id}'."})
+                return
+
+            if parsed.path == "/api/multi/live_login":
+                nid = str(data.get("niche_id", "")).strip()
+                pid = str(data.get("platform_id", "")).strip().lower()
+                acct_id = str(data.get("account_id", "")).strip()
+                meta, err = _resolve_multi_target(nid, pid, acct_id)
+                if err or not meta:
+                    self._send_json(HTTPStatus.BAD_REQUEST, {"ok": False, "error": err or "Could not resolve profile."})
+                    return
+                ok, payload = open_live_cdp_login_browser(
+                    job_key=meta["job_key"],
+                    profile_dir_str=meta["profile_dir"],
+                    start_url=meta["start_url"],
+                    bot=meta["bot"],
+                    profile_id=meta["profile_id"],
+                    label=meta["label"],
+                    replace=bool(data.get("replace", False)),
+                )
+                self._send_json(HTTPStatus.OK if ok else HTTPStatus.CONFLICT, payload)
+                return
+
+            if parsed.path == "/api/multi/login":
+                nid = str(data.get("niche_id", "")).strip()
+                pid = str(data.get("platform_id", "")).strip().lower()
+                acct_id = str(data.get("account_id", "")).strip()
+                meta, err = _resolve_multi_target(nid, pid, acct_id)
+                if err or not meta:
+                    self._send_json(HTTPStatus.BAD_REQUEST, {"ok": False, "error": err or "Could not resolve profile."})
+                    return
+                ok, reason, chrome_pid = open_login_browser(
+                    meta["job_key"],
+                    meta["profile_dir"],
+                    meta["browser_channel"],
+                    meta["start_url"],
+                    bot=meta["bot"],
+                    profile_id=meta["profile_id"],
+                    label=meta["label"],
+                )
+                if not ok and reason in ("focused", "already_open"):
+                    self._send_json(HTTPStatus.OK, {
+                        "ok": True,
+                        "focused": reason == "focused",
+                        "chrome_pid": chrome_pid,
+                        "bot": meta["bot"],
+                        "profile_id": meta["profile_id"],
+                        "message": f"Chrome window for {meta['label']} is already open (PID {chrome_pid}).",
+                    })
+                    return
+                if not ok:
+                    self._send_json(HTTPStatus.CONFLICT, {"ok": False, "error": f"Profile busy: {reason}"})
+                    return
+                self._send_json(HTTPStatus.OK, {
+                    "ok": True,
+                    "niche_id": nid,
+                    "platform_id": pid,
+                    "bot": meta["bot"],
+                    "profile_id": meta["profile_id"],
+                    "profile_dir": meta["profile_dir"],
+                    "chrome_pid": chrome_pid,
+                })
                 return
 
             if parsed.path == "/api/pick-folder":
@@ -3842,9 +4298,9 @@ class DashboardHandler(BaseHTTPRequestHandler):
                 profiles = cfg.get("profiles", {})
 
                 if action == "scrape_all":
-                    started = False
+                    queued_count = 0
                     for item_pid in profiles:
-                        ok, _ = run_background_subprocess(
+                        ok, _, _ = enqueue_scraper_subprocess(
                             f"extract_youtube:{item_pid}",
                             "Scraping YouTube...",
                             "idea_scraper.py",
@@ -3852,11 +4308,19 @@ class DashboardHandler(BaseHTTPRequestHandler):
                             done_message="Scrape finished.",
                             log_filename="idea_scraper.log",
                         )
-                        started = started or ok
-                    if not started:
-                        self._send_json(HTTPStatus.CONFLICT, {"error": "All Idea Extractor profiles are already busy."})
+                        if ok:
+                            queued_count += 1
+                    if queued_count == 0:
+                        self._send_json(HTTPStatus.CONFLICT, {"error": "All Idea Extractor profiles are already queued or running."})
                         return
-                    self._send_json(HTTPStatus.OK, {"ok": True, "message": "Started YouTube extraction for all scraper profiles."})
+                    self._send_json(
+                        HTTPStatus.OK,
+                        {
+                            "ok": True,
+                            "queued": queued_count,
+                            "message": f"Queued {queued_count} YouTube scraper(s) — running {SCRAPER_QUEUE_CONCURRENCY} at a time in order.",
+                        },
+                    )
                     return
 
                 if pid not in profiles:
@@ -3883,7 +4347,7 @@ class DashboardHandler(BaseHTTPRequestHandler):
                         },
                     )
                 elif action == "scrape_now":
-                    ok, existing = run_background_subprocess(
+                    ok, existing, pos = enqueue_scraper_subprocess(
                         job_key,
                         "Scraping YouTube...",
                         "idea_scraper.py",
@@ -3894,7 +4358,12 @@ class DashboardHandler(BaseHTTPRequestHandler):
                     if not ok:
                         self._send_json(HTTPStatus.CONFLICT, {"error": f"{pid} is busy: {existing}"})
                         return
-                    self._send_json(HTTPStatus.OK, {"ok": True, "message": f"Started YouTube scrape for {pcfg.get('name', pid)}."})
+                    msg = (
+                        f"Queued YouTube scrape for {pcfg.get('name', pid)} (#{pos} in line)."
+                        if pos > 1
+                        else f"Started YouTube scrape for {pcfg.get('name', pid)} (queued cleanly)."
+                    )
+                    self._send_json(HTTPStatus.OK, {"ok": True, "queued": pos, "message": msg})
                 else:
                     self._send_json(HTTPStatus.BAD_REQUEST, {"error": f"Unknown idea action '{action}'"})
                 return
@@ -4029,9 +4498,9 @@ class DashboardHandler(BaseHTTPRequestHandler):
                 nlog = setup_news_logging()
 
                 if action == "scrape_all":
-                    started = False
+                    queued_count = 0
                     for item_pid in profiles:
-                        ok, _ = run_background_subprocess(
+                        ok, _, _ = enqueue_scraper_subprocess(
                             f"extract_news:{item_pid}",
                             "Scraping News...",
                             "news_scraper.py",
@@ -4039,11 +4508,19 @@ class DashboardHandler(BaseHTTPRequestHandler):
                             done_message="News scrape finished.",
                             log_filename="news_scraper.log",
                         )
-                        started = started or ok
-                    if not started:
-                        self._send_json(HTTPStatus.CONFLICT, {"error": "All News profiles are already busy."})
+                        if ok:
+                            queued_count += 1
+                    if queued_count == 0:
+                        self._send_json(HTTPStatus.CONFLICT, {"error": "All News profiles are already queued or running."})
                         return
-                    self._send_json(HTTPStatus.OK, {"ok": True, "message": "Started daily News scrape for all profiles."})
+                    self._send_json(
+                        HTTPStatus.OK,
+                        {
+                            "ok": True,
+                            "queued": queued_count,
+                            "message": f"Queued {queued_count} News scraper(s) — running {SCRAPER_QUEUE_CONCURRENCY} at a time in order.",
+                        },
+                    )
                     return
 
                 if pid not in profiles:
@@ -4071,7 +4548,7 @@ class DashboardHandler(BaseHTTPRequestHandler):
                         },
                     )
                 elif action == "scrape_now":
-                    ok, existing = run_background_subprocess(
+                    ok, existing, pos = enqueue_scraper_subprocess(
                         job_key,
                         "Scraping News...",
                         "news_scraper.py",
@@ -4082,7 +4559,12 @@ class DashboardHandler(BaseHTTPRequestHandler):
                     if not ok:
                         self._send_json(HTTPStatus.CONFLICT, {"error": f"{pid} is busy: {existing}"})
                         return
-                    self._send_json(HTTPStatus.OK, {"ok": True, "message": f"Started News scrape for {pcfg.get('name', pid)}."})
+                    msg = (
+                        f"Queued News scrape for {pcfg.get('name', pid)} (#{pos} in line)."
+                        if pos > 1
+                        else f"Started News scrape for {pcfg.get('name', pid)} (queued cleanly)."
+                    )
+                    self._send_json(HTTPStatus.OK, {"ok": True, "queued": pos, "message": msg})
                 elif action == "install_schedule":
                     install_news_schedules([pid], cfg, nlog)
                     self._send_json(
@@ -4298,13 +4780,14 @@ class DashboardHandler(BaseHTTPRequestHandler):
                 if info is None:
                     self._send_json(HTTPStatus.NOT_FOUND, {"error": f"Unknown {bot} profile '{profile_id}'"})
                     return
-                # Protect active bot runs unless explicitly forced.
+                # Protect active bot runs unless explicitly forced (allow closing live login boxes directly).
                 active_bot = next(
                     (
                         item for item in list_live_previews()
                         if item.get("bot") == bot
                         and item.get("profile_id") == profile_id
                         and item.get("is_active")
+                        and item.get("mode") != "live_login"
                     ),
                     None,
                 )
@@ -4603,6 +5086,35 @@ class DashboardHandler(BaseHTTPRequestHandler):
             self._send_json(HTTPStatus.BAD_REQUEST, {"error": str(exc)})
 
 
+def _b2_drain_watcher_loop() -> None:
+    """
+    Every time AutoHub starts, immediately check Backblaze B2 `clips/` and drain
+    any waiting jobs into their exact local channel folders (smallest first,
+    per-file resume + delete after verify). Repeats after daily B2 reset
+    until B2 `clips/` is empty; rechecks hourly when empty.
+    """
+    drain_script = BASE_DIR.parent.parent / "mycliper" / "b2_drain_loop.py"
+    log_path = BASE_DIR.parent.parent / "mycliper" / "b2_drain.log"
+    if not drain_script.exists():
+        return
+    time.sleep(3)
+    while True:
+        try:
+            with log_path.open("a", encoding="utf-8") as lf:
+                proc = subprocess.run(
+                    [sys.executable, str(drain_script), "--once"],
+                    stdout=lf,
+                    stderr=subprocess.STDOUT,
+                    cwd=str(drain_script.parent),
+                    check=False,
+                )
+            # exit 0 = empty/all done; exit 2 = paused on daily cap / low disk; exit 1 = transient error
+            wait_s = 3600 if proc.returncode in (0, 2) else 1800
+        except Exception:
+            wait_s = 1800
+        time.sleep(wait_s)
+
+
 def main() -> None:
     if hasattr(signal, "SIGHUP"):
         signal.signal(signal.SIGHUP, signal.SIG_IGN)
@@ -4615,6 +5127,7 @@ def main() -> None:
     server.daemon_threads = True
     threading.Thread(target=_auto_upload_watcher_loop, daemon=True).start()
     threading.Thread(target=_manual_chrome_watchdog_loop, daemon=True).start()
+    threading.Thread(target=_b2_drain_watcher_loop, daemon=True).start()
     url = f"http://{HOST}:{PORT}"
     print(f"Social Automation Hub UI running at {url} (PID {os.getpid()})")
     print("Safe to close Terminal — pipelines run detached in background.")

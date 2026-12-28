@@ -45,6 +45,7 @@ LOG_DIR = BASE_DIR / "logs"
 
 LAUNCHD_PREFIX = "com.ytstudiobot"
 THUMBNAIL_EXTENSIONS = (".png", ".jpg", ".jpeg", ".webp")
+SCHEDULE_CLICK_DELAY_SEC = 2.0
 
 VISIBILITY_RADIO_MAP = {
     "private": "PRIVATE",
@@ -616,15 +617,129 @@ def _confirm_and_close_upload(page, channel_id: str, video_name: str, logger: lo
 def _infer_date_format(sample: str) -> str | None:
     """Infer strftime date format from a YouTube Studio date input/trigger sample."""
     text = (sample or "").strip()
-    if re.fullmatch(r"\d{1,2}\s+[A-Za-z]{3,}\s+\d{4}", text):
+    if re.fullmatch(r"\d{1,2}\s+[A-Za-z]{3}\s+\d{4}", text):
         return "%-d %b %Y"
-    if re.fullmatch(r"[A-Za-z]{3,}\s+\d{1,2},\s+\d{4}", text):
+    if re.fullmatch(r"\d{1,2}\s+[A-Za-z]{4,}\s+\d{4}", text):
+        return "%-d %B %Y"
+    if re.fullmatch(r"[A-Za-z]{3}\s+\d{1,2},\s+\d{4}", text):
         return "%b %-d, %Y"
+    if re.fullmatch(r"[A-Za-z]{4,}\s+\d{1,2},\s+\d{4}", text):
+        return "%B %-d, %Y"
     if re.fullmatch(r"\d{4}-\d{2}-\d{2}", text):
         return "%Y-%m-%d"
     if re.fullmatch(r"\d{1,2}/\d{1,2}/\d{4}", text):
         return "%d/%m/%Y"
     return None
+
+
+def _parse_date_text(text: str, preferred_fmt: str | None = None):
+    """Parse a displayed date string into a date object, or return None."""
+    cleaned = re.sub(r"\s+", " ", (text or "").strip())
+    if not cleaned:
+        return None
+    fmts: list[str] = []
+    for fmt in (
+        preferred_fmt,
+        "%b %d, %Y",
+        "%B %d, %Y",
+        "%d %b %Y",
+        "%d %B %Y",
+        "%Y-%m-%d",
+        "%d/%m/%Y",
+        "%m/%d/%Y",
+    ):
+        if fmt:
+            norm = fmt.replace("%-d", "%d").replace("%-m", "%m")
+            if norm not in fmts:
+                fmts.append(norm)
+    for fmt in fmts:
+        try:
+            return datetime.strptime(cleaned, fmt).date()
+        except ValueError:
+            continue
+    return None
+
+
+def _parse_time_text(text: str) -> tuple[int, int] | None:
+    """Parse a 12-hour or 24-hour time string into (hour_24, minute), or return None."""
+    cleaned = re.sub(r"\s+", " ", (text or "").strip()).upper()
+    m12 = re.fullmatch(r"(\d{1,2})\s*:\s*(\d{2})\s*(AM|PM)", cleaned)
+    if m12:
+        h, m, ap = int(m12.group(1)), int(m12.group(2)), m12.group(3)
+        if 1 <= h <= 12 and 0 <= m <= 59:
+            h24 = 0 if h == 12 else h
+            if ap == "PM":
+                h24 += 12
+            return (h24, m)
+    m24 = re.fullmatch(r"(\d{1,2})\s*:\s*(\d{2})", cleaned)
+    if m24:
+        h, m = int(m24.group(1)), int(m24.group(2))
+        if 0 <= h <= 23 and 0 <= m <= 59:
+            return (h, m)
+    return None
+
+
+def _save_schedule_debug_screenshot(page, channel_id: str, logger: logging.Logger) -> Path | None:
+    """Save a debug screenshot when schedule date/time verification fails."""
+    try:
+        LOG_DIR.mkdir(parents=True, exist_ok=True)
+        ts = datetime.now().strftime("%Y%m%d_%H%M%S")
+        shot_path = LOG_DIR / f"debug_schedule_{channel_id}_{ts}.png"
+        page.screenshot(path=str(shot_path))
+        logger.warning("[%s] Saved schedule debug screenshot: %s", channel_id, shot_path)
+        return shot_path
+    except Exception as exc:
+        logger.warning("[%s] Could not save schedule debug screenshot: %s", channel_id, exc)
+        return None
+
+
+def _schedule_click(page, locator, timeout: int = 20000) -> None:
+    """Click a scheduling control safely and pause 2 seconds for Studio UI to settle."""
+    _safe_click(page, locator, timeout=timeout)
+    time.sleep(SCHEDULE_CLICK_DELAY_SEC)
+
+
+def _verify_schedule_datetime(
+    page,
+    publish_dt: datetime,
+    preferred_date_fmt: str | None = None,
+) -> tuple[bool, str, str]:
+    """Read back YouTube Studio schedule date trigger & time input and compare with publish_dt."""
+    date_trigger = page.locator("#datepicker-trigger").first
+    time_input = page.locator("#time-of-day-container input").first
+    actual_date_text = ""
+    actual_time_text = ""
+    try:
+        if date_trigger.count() > 0 and date_trigger.is_visible():
+            actual_date_text = (date_trigger.inner_text() or "").strip()
+    except Exception:
+        pass
+    try:
+        if time_input.count() > 0 and time_input.is_visible():
+            actual_time_text = (time_input.input_value() or "").strip()
+    except Exception:
+        pass
+
+    parsed_date = _parse_date_text(actual_date_text, preferred_fmt=preferred_date_fmt)
+    parsed_time = _parse_time_text(actual_time_text)
+    date_ok = parsed_date == publish_dt.date()
+    time_ok = parsed_time == (publish_dt.hour, publish_dt.minute)
+    return (date_ok and time_ok), actual_date_text, actual_time_text
+
+
+def _wait_for_dialog_scrim_clear(page, timeout_sec: float = 10.0) -> None:
+    """Wait briefly for upload dialog scrim overlay to clear, checking daily limit first."""
+    scrim = page.locator("ytcp-uploads-dialog .dialog-scrim").first
+    deadline = time.time() + timeout_sec
+    while time.time() < deadline:
+        _raise_if_daily_limit(page)
+        try:
+            if scrim.count() == 0 or not scrim.is_visible():
+                return
+        except Exception:
+            return
+        time.sleep(0.5)
+    _raise_if_daily_limit(page)
 
 
 def _set_schedule_datetime(
@@ -634,25 +749,30 @@ def _set_schedule_datetime(
     channel_cfg: dict[str, Any],
     logger: logging.Logger,
 ) -> None:
-    """Set schedule date and time in YouTube Studio, adapting to channel/account locale."""
+    """Set and verify schedule date and time in YouTube Studio with 2s pauses after each click."""
+    # Check daily upload limit BEFORE expanding Schedule so we don't stall 30s on .dialog-scrim
+    _raise_if_daily_limit(page)
+    _wait_for_dialog_scrim_clear(page, timeout_sec=10.0)
+
     date_trigger = page.locator("#datepicker-trigger").first
     if not (date_trigger.count() > 0 and date_trigger.is_visible()):
         expand_sched = page.locator("#second-container-expand-button").first
         legacy_sched = page.locator('tp-yt-paper-radio-button[name="SCHEDULE"], #schedule-radio-button').first
+        _raise_if_daily_limit(page)
         if expand_sched.count() > 0 and expand_sched.is_visible():
             expand_sched.scroll_into_view_if_needed()
-            expand_sched.click()
+            _schedule_click(page, expand_sched)
         elif legacy_sched.count() > 0 and legacy_sched.is_visible():
-            legacy_sched.click()
+            legacy_sched.scroll_into_view_if_needed()
+            _schedule_click(page, legacy_sched)
         else:
-            page.locator("#second-container").first.click()
-        time.sleep(1.5)
+            _schedule_click(page, page.locator("#second-container").first)
 
     _raise_if_daily_limit(page)
     date_trigger.wait_for(state="visible", timeout=15000)
     date_trigger.scroll_into_view_if_needed()
     trigger_sample = (date_trigger.inner_text() or "").strip()
-    _safe_click(page, date_trigger)
+    _schedule_click(page, date_trigger)
 
     date_input = page.locator("ytcp-date-picker input").first
     date_input.wait_for(state="visible", timeout=10000)
@@ -667,6 +787,8 @@ def _set_schedule_datetime(
         "%b %-d, %Y",
         "%-d %b %Y",
         "%d %b %Y",
+        "%-d %B %Y",
+        "%B %-d, %Y",
         "%d/%m/%Y",
         "%m/%d/%Y",
         "%Y-%m-%d",
@@ -675,36 +797,49 @@ def _set_schedule_datetime(
             candidate_formats.append(fmt)
 
     chosen_date_str = ""
+    chosen_date_fmt = ""
     date_applied = False
     for fmt in candidate_formats:
+        if not date_input.is_visible():
+            date_trigger.scroll_into_view_if_needed()
+            _schedule_click(page, date_trigger)
+            date_input.wait_for(state="visible", timeout=10000)
+
         date_str = publish_dt.strftime(fmt)
-        date_input.click()
+        _schedule_click(page, date_input)
         page.keyboard.press("Meta+A")
         page.keyboard.press("Backspace")
         date_input.fill(date_str)
         page.keyboard.press("Enter")
-        time.sleep(1.0)
+        time.sleep(SCHEDULE_CLICK_DELAY_SEC)
+
+        if date_input.is_visible():
+            picker_text = (page.locator("ytcp-date-picker").first.inner_text() or "").lower()
+            if "invalid" in picker_text:
+                continue
+            page.keyboard.press("Escape")
+            time.sleep(SCHEDULE_CLICK_DELAY_SEC)
 
         if not date_input.is_visible():
-            chosen_date_str = date_str
-            date_applied = True
-            break
-
-        picker_text = (page.locator("ytcp-date-picker").first.inner_text() or "").lower()
-        if "invalid" in picker_text:
-            continue
-
-        # Date was valid but picker stayed open; dismiss it and verify
-        page.keyboard.press("Escape")
-        time.sleep(0.5)
-        if not date_input.is_visible():
-            chosen_date_str = date_str
-            date_applied = True
-            break
+            verify_text = (date_trigger.inner_text() or "").strip()
+            parsed = _parse_date_text(verify_text, preferred_fmt=fmt)
+            if parsed == publish_dt.date():
+                chosen_date_str = verify_text or date_str
+                chosen_date_fmt = fmt
+                date_applied = True
+                break
+            logger.warning(
+                "[%s] Schedule date verification mismatch after trying '%s': expected %s, got '%s'. Retrying...",
+                channel_id,
+                date_str,
+                publish_dt.strftime("%Y-%m-%d"),
+                verify_text,
+            )
 
     if not date_applied:
+        _save_schedule_debug_screenshot(page, channel_id, logger)
         raise RuntimeError(
-            f"Could not apply schedule date {publish_dt.strftime('%Y-%m-%d')} "
+            f"Could not apply/verify schedule date {publish_dt.strftime('%Y-%m-%d')} "
             f"(tried formats: {candidate_formats}; sample='{input_sample or trigger_sample}')."
         )
 
@@ -721,14 +856,101 @@ def _set_schedule_datetime(
     else:
         time_fmt = "%-I:%M %p"
 
-    time_str = publish_dt.strftime(time_fmt)
-    _safe_click(page, time_input)
-    page.keyboard.press("Meta+A")
-    page.keyboard.press("Backspace")
-    time_input.fill(time_str)
-    page.keyboard.press("Enter")
-    time.sleep(0.5)
-    logger.info("[%s] Scheduled publish for %s at %s", channel_id, chosen_date_str, time_str)
+    candidate_time_fmts: list[str] = []
+    for tf in (time_fmt, "%-I:%M %p", "%I:%M %p", "%H:%M"):
+        if tf and tf not in candidate_time_fmts:
+            candidate_time_fmts.append(tf)
+
+    expected_hm = (publish_dt.hour, publish_dt.minute)
+    time_applied = False
+    verified_time_str = ""
+    last_actual_time = ""
+
+    for attempt_idx in range(3):
+        t_fmt = candidate_time_fmts[min(attempt_idx, len(candidate_time_fmts) - 1)]
+        time_str = publish_dt.strftime(t_fmt)
+
+        time_input.scroll_into_view_if_needed()
+        _schedule_click(page, time_input)
+        page.keyboard.press("Meta+A")
+        page.keyboard.press("Backspace")
+        time_input.fill(time_str)
+        page.keyboard.press("Enter")
+        time.sleep(SCHEDULE_CLICK_DELAY_SEC)
+
+        last_actual_time = (time_input.input_value() or "").strip()
+        if _parse_time_text(last_actual_time) == expected_hm:
+            verified_time_str = last_actual_time
+            time_applied = True
+            break
+
+        # Fallback: commit via Tab
+        page.keyboard.press("Tab")
+        time.sleep(SCHEDULE_CLICK_DELAY_SEC)
+        last_actual_time = (time_input.input_value() or "").strip()
+        if _parse_time_text(last_actual_time) == expected_hm:
+            verified_time_str = last_actual_time
+            time_applied = True
+            break
+
+        # Fallback: open dropdown and click the matching time option
+        try:
+            _schedule_click(page, time_input)
+            options = page.locator("ytcp-time-of-day-picker tp-yt-paper-item, #time-of-day-container tp-yt-paper-item")
+            for opt_idx in range(min(options.count(), 120)):
+                opt = options.nth(opt_idx)
+                try:
+                    if not opt.is_visible():
+                        continue
+                    opt_text = (opt.inner_text() or "").strip()
+                    if _parse_time_text(opt_text) == expected_hm:
+                        opt.scroll_into_view_if_needed()
+                        _schedule_click(page, opt)
+                        break
+                except Exception:
+                    continue
+            last_actual_time = (time_input.input_value() or "").strip()
+            if _parse_time_text(last_actual_time) == expected_hm:
+                verified_time_str = last_actual_time
+                time_applied = True
+                break
+        except Exception as exc:
+            logger.debug("[%s] Time dropdown fallback failed: %s", channel_id, exc)
+
+        # Escape any lingering popup before next retry
+        page.keyboard.press("Escape")
+        time.sleep(SCHEDULE_CLICK_DELAY_SEC)
+        logger.warning(
+            "[%s] Schedule time attempt %d mismatch: expected %s, got '%s'.",
+            channel_id,
+            attempt_idx + 1,
+            publish_dt.strftime("%H:%M"),
+            last_actual_time,
+        )
+
+    if not time_applied:
+        _save_schedule_debug_screenshot(page, channel_id, logger)
+        raise RuntimeError(
+            f"Could not apply/verify schedule time {publish_dt.strftime('%H:%M')} "
+            f"(actual='{last_actual_time}')."
+        )
+
+    ok, final_date_text, final_time_text = _verify_schedule_datetime(
+        page, publish_dt, preferred_date_fmt=chosen_date_fmt or preferred_date_fmt
+    )
+    if not ok:
+        _save_schedule_debug_screenshot(page, channel_id, logger)
+        raise RuntimeError(
+            f"Final schedule verification failed for {publish_dt.strftime('%Y-%m-%d %H:%M')}: "
+            f"got date='{final_date_text}', time='{final_time_text}'."
+        )
+
+    logger.info(
+        "[%s] Scheduled & verified publish for %s at %s",
+        channel_id,
+        final_date_text or chosen_date_str,
+        final_time_text or verified_time_str,
+    )
 
 
 def upload_single_video(
@@ -886,8 +1108,26 @@ def upload_single_video(
             "(check date/time or upload status)."
         )
 
-    time.sleep(0.5)
-    _safe_click(page, done_btn)
+    if meta["visibility"] == "schedule" and publish_dt is not None:
+        ok, final_date_text, final_time_text = _verify_schedule_datetime(
+            page,
+            publish_dt,
+            preferred_date_fmt=str((channel_cfg or {}).get("date_format", "")).strip() or None,
+        )
+        if not ok:
+            logger.warning(
+                "[%s] Schedule drifted before submit (date='%s', time='%s'); re-applying %s...",
+                channel_id,
+                final_date_text,
+                final_time_text,
+                publish_dt.strftime("%Y-%m-%d %H:%M"),
+            )
+            _set_schedule_datetime(page, channel_id, publish_dt, channel_cfg or {}, logger)
+        time.sleep(0.5)
+        _schedule_click(page, done_btn)
+    else:
+        time.sleep(0.5)
+        _safe_click(page, done_btn)
     _confirm_and_close_upload(page, channel_id, video_path.name, logger)
     logger.info("[%s] Saved '%s' (%s)", channel_id, safe_title, meta["visibility"])
     return studio_home_url

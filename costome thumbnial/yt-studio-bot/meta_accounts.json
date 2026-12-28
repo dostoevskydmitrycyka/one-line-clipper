@@ -51,7 +51,7 @@
       "post_to": "both",
       "share_to_feed": true,
       "visibility": "schedule",
-      "publish_start_date": "2026-12-27",
+      "publish_start_date": "2026-12-28",
       "publish_slots": [
         "08:30",
         "10:00",
@@ -64,7 +64,7 @@
         "20:30",
         "22:00"
       ],
-      "schedule_slot_index": 0,
+      "schedule_slot_index": 6,
       "max_days_ahead": 28,
       "quantity_per_run": 50,
       "schedule_time": "08:00",
@@ -84,7 +84,7 @@
       "post_to": "both",
       "share_to_feed": true,
       "visibility": "schedule",
-      "publish_start_date": "2026-12-27",
+      "publish_start_date": "2026-12-28",
       "publish_slots": [
         "08:30",
         "10:00",
@@ -97,7 +97,7 @@
         "20:30",
         "22:00"
       ],
-      "schedule_slot_index": 0,
+      "schedule_slot_index": 6,
       "max_days_ahead": 28,
       "quantity_per_run": 50,
       "schedule_time": "08:15",
@@ -117,7 +117,7 @@
       "post_to": "instagram",
       "share_to_feed": true,
       "visibility": "schedule",
-      "publish_start_date": "2027-01-24",
+      "publish_start_date": "2027-01-25",
       "publish_slots": [
         "10:00",
         "13:00",

@@ -28,7 +28,8 @@
       "default_description": "Subscribe for more daily Shorts.",
       "after_upload": "shared_delete",
       "sort_order": "alphabetical",
-      "thumbnail_folder": ""
+      "thumbnail_folder": "",
+      "headless": true
     },
     "channel_2": {
       "name": "Gta",
@@ -37,7 +38,7 @@
       "quantity_per_run": 75,
       "schedule_time": "19:00",
       "visibility": "schedule",
-      "publish_start_date": "2027-02-04",
+      "publish_start_date": "2027-02-08",
       "publish_slots": [
         "10:00",
         "13:00",
@@ -75,6 +76,205 @@
       "thumbnail_folder": "",
       "date_format": "%-d %b %Y",
       "time_format": "%H:%M"
+    },
+    "codecraft_daily": {
+      "name": "codecraft_daily",
+      "video_folder": "/Users/hariomsingh/Desktop/onelineclips/costome thumbnial/yt-studio-bot/videos/codecraft_daily",
+      "thumbnail_folder": "",
+      "profile_dir": "/Users/hariomsingh/Desktop/onelineclips/costome thumbnial/yt-studio-bot/profiles/codecraft_daily",
+      "quantity_per_run": 70,
+      "schedule_time": "18:00",
+      "visibility": "schedule",
+      "publish_start_date": "2026-12-28",
+      "publish_slots": [
+        "15:00",
+        "18:00"
+      ],
+      "schedule_slot_index": 1,
+      "made_for_kids": false,
+      "default_description": "",
+      "after_upload": "delete",
+      "sort_order": "oldest_first"
+    },
+    "mindful_circuit": {
+      "name": "mindful_circuit",
+      "video_folder": "/Users/hariomsingh/Desktop/onelineclips/mindful_circuit clips",
+      "thumbnail_folder": "",
+      "profile_dir": "/Users/hariomsingh/Desktop/onelineclips/costome thumbnial/yt-studio-bot/profiles/mindful_circuit",
+      "quantity_per_run": 70,
+      "schedule_time": "18:00",
+      "visibility": "schedule",
+      "publish_start_date": "2026-12-28",
+      "publish_slots": [
+        "15:00",
+        "18:00"
+      ],
+      "schedule_slot_index": 1,
+      "made_for_kids": false,
+      "default_description": "",
+      "after_upload": "delete",
+      "sort_order": "oldest_first",
+      "headless": true
+    },
+    "the_forgotten_files": {
+      "name": "the_forgotten_files",
+      "video_folder": "/Users/hariomsingh/Desktop/onelineclips/the_forgotten_files clips",
+      "thumbnail_folder": "",
+      "profile_dir": "/Users/hariomsingh/Desktop/onelineclips/costome thumbnial/yt-studio-bot/profiles/the_forgotten_files",
+      "quantity_per_run": 70,
+      "schedule_time": "18:00",
+      "visibility": "schedule",
+      "publish_start_date": "2026-12-28",
+      "publish_slots": [
+        "15:00",
+        "18:00"
+      ],
+      "schedule_slot_index": 1,
+      "made_for_kids": false,
+      "default_description": "",
+      "after_upload": "delete",
+      "sort_order": "oldest_first",
+      "headless": true
+    },
+    "the_growth_ledger": {
+      "name": "the_growth_ledger",
+      "video_folder": "/Users/hariomsingh/Desktop/onelineclips/the_growth_ledger clips",
+      "thumbnail_folder": "",
+      "profile_dir": "/Users/hariomsingh/Desktop/onelineclips/costome thumbnial/yt-studio-bot/profiles/the_growth_ledger",
+      "quantity_per_run": 70,
+      "schedule_time": "18:00",
+      "visibility": "schedule",
+      "publish_start_date": "2026-12-28",
+      "publish_slots": [
+        "15:00",
+        "18:00"
+      ],
+      "schedule_slot_index": 1,
+      "made_for_kids": false,
+      "default_description": "",
+      "after_upload": "delete",
+      "sort_order": "oldest_first",
+      "headless": true
+    },
+    "unfiltered_journal": {
+      "name": "unfiltered_journal",
+      "video_folder": "/Users/hariomsingh/Desktop/onelineclips/unfiltered_journal clips",
+      "thumbnail_folder": "",
+      "profile_dir": "/Users/hariomsingh/Desktop/onelineclips/costome thumbnial/yt-studio-bot/profiles/unfiltered_journal",
+      "quantity_per_run": 70,
+      "schedule_time": "18:00",
+      "visibility": "schedule",
+      "publish_start_date": "2027-01-02",
+      "publish_slots": [
+        "15:00",
+        "18:00"
+      ],
+      "schedule_slot_index": 0,
+      "made_for_kids": false,
+      "default_description": "",
+      "after_upload": "delete",
+      "sort_order": "oldest_first",
+      "headless": true
+    },
+    "the_inner_path": {
+      "name": "the_inner_path",
+      "video_folder": "/Users/hariomsingh/Desktop/onelineclips/the_inner_path clips",
+      "thumbnail_folder": "",
+      "profile_dir": "/Users/hariomsingh/Desktop/onelineclips/costome thumbnial/yt-studio-bot/profiles/the_inner_path",
+      "quantity_per_run": 70,
+      "schedule_time": "18:00",
+      "visibility": "schedule",
+      "publish_start_date": "2026-12-28",
+      "publish_slots": [
+        "15:00",
+        "18:00"
+      ],
+      "schedule_slot_index": 1,
+      "made_for_kids": false,
+      "default_description": "",
+      "after_upload": "delete",
+      "sort_order": "oldest_first",
+      "headless": true
+    },
+    "the_deep_inquiry": {
+      "name": "the_deep_inquiry",
+      "video_folder": "/Users/hariomsingh/Desktop/onelineclips/the_deep_inquiry clips",
+      "thumbnail_folder": "",
+      "profile_dir": "/Users/hariomsingh/Desktop/onelineclips/costome thumbnial/yt-studio-bot/profiles/the_deep_inquiry",
+      "quantity_per_run": 70,
+      "schedule_time": "18:00",
+      "visibility": "schedule",
+      "publish_start_date": "2026-12-28",
+      "publish_slots": [
+        "15:00",
+        "18:00"
+      ],
+      "schedule_slot_index": 1,
+      "made_for_kids": false,
+      "default_description": "",
+      "after_upload": "delete",
+      "sort_order": "oldest_first",
+      "headless": true
+    },
+    "the_laugh_archive": {
+      "name": "the_laugh_archive",
+      "video_folder": "/Users/hariomsingh/Desktop/onelineclips/the_laugh_archive clips",
+      "thumbnail_folder": "",
+      "profile_dir": "/Users/hariomsingh/Desktop/onelineclips/costome thumbnial/yt-studio-bot/profiles/the_laugh_archive",
+      "quantity_per_run": 70,
+      "schedule_time": "18:00",
+      "visibility": "schedule",
+      "publish_start_date": "2026-12-28",
+      "publish_slots": [
+        "15:00",
+        "18:00"
+      ],
+      "schedule_slot_index": 1,
+      "made_for_kids": false,
+      "default_description": "",
+      "after_upload": "delete",
+      "sort_order": "oldest_first",
+      "headless": true
+    },
+    "the_money_perspective": {
+      "name": "the_money_perspective",
+      "video_folder": "/Users/hariomsingh/Desktop/onelineclips/the_money_perspective clips",
+      "thumbnail_folder": "",
+      "profile_dir": "/Users/hariomsingh/Desktop/onelineclips/costome thumbnial/yt-studio-bot/profiles/the_money_perspective",
+      "quantity_per_run": 70,
+      "schedule_time": "18:00",
+      "visibility": "schedule",
+      "publish_start_date": "2026-12-28",
+      "publish_slots": [
+        "15:00",
+        "18:00"
+      ],
+      "schedule_slot_index": 1,
+      "made_for_kids": false,
+      "default_description": "",
+      "after_upload": "delete",
+      "sort_order": "oldest_first",
+      "headless": true
+    },
+    "capital_conversations": {
+      "name": "capital_conversations",
+      "video_folder": "/Users/hariomsingh/Desktop/onelineclips/capital_conversations clips",
+      "thumbnail_folder": "",
+      "profile_dir": "/Users/hariomsingh/Desktop/onelineclips/costome thumbnial/yt-studio-bot/profiles/capital_conversations",
+      "quantity_per_run": 70,
+      "schedule_time": "18:00",
+      "visibility": "schedule",
+      "publish_start_date": "2026-12-28",
+      "publish_slots": [
+        "15:00",
+        "18:00"
+      ],
+      "schedule_slot_index": 1,
+      "made_for_kids": false,
+      "default_description": "",
+      "after_upload": "delete",
+      "sort_order": "oldest_first",
+      "headless": true
     }
   }
 }

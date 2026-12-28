@@ -543,10 +543,29 @@ def read_manifest(prefix: str, *, cfg: Optional[Dict[str, Any]] = None) -> Optio
     norm_prefix = prefix.strip("/") + "/"
     try:
         raw = get_bytes(f"{norm_prefix}{MANIFEST_NAME}", cfg=conf)
+    except Exception as exc:
+        msg = str(exc)
+        if "HTTP 404" in msg or "NoSuchKey" in msg or "NotFound" in msg:
+            return None
+        if is_cap_exceeded_error(exc):
+            raise B2CapExceededError(msg) from exc
+        # Surface permission/other errors instead of pretending 0 files exist.
+        raise
+    try:
         data = json.loads(raw.decode("utf-8"))
         return data if isinstance(data, dict) else None
     except Exception:
         return None
+
+
+class B2CapExceededError(RuntimeError):
+    """Raised when Backblaze B2 blocks downloads due to daily bandwidth / Class B cap (HTTP 403)."""
+
+
+def is_cap_exceeded_error(exc: BaseException | str) -> bool:
+    msg = str(exc)
+    low = msg.lower()
+    return ("cap exceeded" in low) or ("accessdenied" in low and "403" in msg) or ("download bandwidth" in low)
 
 
 def _safe_dest_path(dest_dir: Path, rel_path: str) -> Path:
@@ -566,13 +585,18 @@ def download_prefix(
     *,
     skip_names: Optional[Set[str]] = None,
     delete_after: bool = True,
+    delete_per_file: bool = False,
+    skip_existing: bool = True,
     progress_cb: Optional[Callable[[int, int, str], None]] = None,
     cfg: Optional[Dict[str, Any]] = None,
 ) -> Tuple[int, Dict[str, Any]]:
     """
     Download every file listed in `<prefix>/_manifest.json` straight into `dest_dir`,
     preserving exact Unicode filenames & relative subfolders (e.g. `thumbnails/`).
-    Deletes the B2 prefix ONLY after all files pass byte-size verification.
+    - When `skip_existing=True`, skips files that already exist locally with the exact byte size.
+    - When `delete_per_file=True`, deletes each verified file from B2 immediately (so even jobs
+      larger than the 1 GB/day free cap finish cleanly across multiple days with zero wasted bytes).
+    - Deletes the B2 prefix / manifest ONLY after all files pass byte-size verification.
 
     Returns `(extracted_count, extra_cloud_meta)`.
     """
@@ -600,11 +624,12 @@ def download_prefix(
             continue
 
         if Path(rel_path).name == "_cloud_meta.json":
-            raw = get_bytes(obj_key, cfg=conf)
             try:
+                raw = get_bytes(obj_key, cfg=conf)
                 cloud_meta.update(json.loads(raw.decode("utf-8")))
-            except Exception:
-                pass
+            except Exception as exc:
+                if is_cap_exceeded_error(exc):
+                    raise B2CapExceededError(str(exc)) from exc
             if Path(rel_path).name in skip:
                 continue
 
@@ -612,20 +637,43 @@ def download_prefix(
             continue
 
         out_path = _safe_dest_path(dest_dir, rel_path)
+        if skip_existing and expected_sz > 0 and out_path.exists():
+            try:
+                if out_path.stat().st_size == expected_sz:
+                    done_before += expected_sz
+                    extracted += 1
+                    if delete_per_file:
+                        try:
+                            delete_object(obj_key, cfg=conf)
+                        except Exception as del_exc:
+                            print(f"[B2] Per-file delete warning ({obj_key}): {del_exc}", flush=True)
+                    continue
+            except OSError:
+                pass
 
         def _on_prog(rec: int, _tot: int, _base: int = done_before, _name: str = Path(rel_path).name) -> None:
             if progress_cb:
                 progress_cb(_base + rec, total_bytes, _name)
 
-        dl_sz = download_file(
-            obj_key,
-            out_path,
-            expected_size=expected_sz if expected_sz > 0 else None,
-            cfg=conf,
-            progress_cb=_on_prog,
-        )
+        try:
+            dl_sz = download_file(
+                obj_key,
+                out_path,
+                expected_size=expected_sz if expected_sz > 0 else None,
+                cfg=conf,
+                progress_cb=_on_prog,
+            )
+        except Exception as exc:
+            if is_cap_exceeded_error(exc):
+                raise B2CapExceededError(str(exc)) from exc
+            raise
         done_before += dl_sz
         extracted += 1
+        if delete_per_file:
+            try:
+                delete_object(obj_key, cfg=conf)
+            except Exception as del_exc:
+                print(f"[B2] Per-file delete warning ({obj_key}): {del_exc}", flush=True)
 
     if delete_after and extracted > 0:
         try:
@@ -653,7 +701,14 @@ def list_manifests(root_prefix: str = "clips/", *, cfg: Optional[Dict[str, Any]]
         key = str(obj.get("key") or "")
         if key.endswith(f"/{MANIFEST_NAME}"):
             prefix = key[: -len(MANIFEST_NAME)]
-            m = read_manifest(prefix, cfg=conf)
+            try:
+                m = read_manifest(prefix, cfg=conf)
+            except Exception as exc:
+                msg = str(exc)
+                if "HTTP 403" in msg or "AccessDenied" in msg or "cap exceeded" in msg.lower():
+                    raise RuntimeError(f"Backblaze B2 download blocked (likely daily cap exceeded): {msg}") from exc
+                print(f"[B2] Skipping unreadable manifest {prefix}: {msg}", flush=True)
+                continue
             if m:
                 out.append(m)
     return out

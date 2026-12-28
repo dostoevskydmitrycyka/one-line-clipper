@@ -629,6 +629,54 @@ def write_manual_preview_meta(
         pass
 
 
+def write_live_cdp_login_meta(
+    bot: str,
+    profile_id: str,
+    label: str,
+    url: str,
+    chrome_pid: int,
+    cdp_port: int,
+    status: str = "needs_login",
+    message: str = "Live Login Box active — sign in inside the box.",
+) -> None:
+    """Register an interactive headless Chrome CDP login session in live_previews."""
+    key = make_preview_key(bot, profile_id)
+    meta_file = PREVIEW_DIR / f"{key}.json"
+    existing: dict[str, Any] = {}
+    if meta_file.exists():
+        try:
+            loaded = json.loads(meta_file.read_text(encoding="utf-8"))
+            if isinstance(loaded, dict):
+                existing = loaded
+        except Exception:
+            pass
+    now_iso = datetime.now().isoformat(timespec="seconds")
+    existing.update(
+        {
+            "key": key,
+            "bot": str(bot).strip().lower(),
+            "profile_id": str(profile_id).strip(),
+            "label": str(label or existing.get("label") or profile_id).strip(),
+            "headless": True,
+            "mode": "live_login",
+            "status": status,
+            "message": str(message)[:240],
+            "url": str(url or existing.get("url") or "")[:300],
+            "pid": int(chrome_pid) if chrome_pid else None,
+            "chrome_pid": int(chrome_pid) if chrome_pid else None,
+            "cdp_port": int(cdp_port) if cdp_port else None,
+            "updated_at": now_iso,
+            "updated_ts": round(time.time(), 2),
+        }
+    )
+    existing.setdefault("started_at", now_iso)
+    existing.setdefault("frame_seq", 0)
+    try:
+        _atomic_write_json(meta_file, existing)
+    except Exception:
+        pass
+
+
 def clear_manual_preview_meta(
     bot: str,
     profile_id: str,

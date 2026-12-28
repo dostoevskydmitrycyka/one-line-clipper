@@ -47,6 +47,7 @@ LOG_DIR = BASE_DIR / "logs"
 
 LAUNCHD_PREFIX = "com.metareelsbot"
 THUMBNAIL_EXTENSIONS = (".png", ".jpg", ".jpeg", ".webp")
+SCHEDULE_CLICK_DELAY_SEC = 2.0
 DEFAULT_META_URL = "https://business.facebook.com/latest/"
 DEFAULT_FFMPEG = shutil.which("ffmpeg") or "/opt/homebrew/bin/ffmpeg"
 DEFAULT_FFPROBE = shutil.which("ffprobe") or "/opt/homebrew/bin/ffprobe"
@@ -841,8 +842,232 @@ def _select_post_to_targets(page, post_to: str, logger: logging.Logger) -> None:
         logger.warning("Could not adjust 'Post to' checkboxes cleanly (%s); continuing.", exc)
 
 
-def _set_meta_schedule_datetime(page, publish_dt: datetime, logger: logging.Logger) -> None:
-    """Select Schedule option in Meta Business Suite Share step and enter date + time."""
+def _save_meta_schedule_debug_screenshot(page, account_id: str, logger: logging.Logger) -> Path | None:
+    """Save a debug screenshot when Meta schedule date/time verification fails."""
+    try:
+        LOG_DIR.mkdir(parents=True, exist_ok=True)
+        ts = datetime.now().strftime("%Y%m%d_%H%M%S")
+        shot_path = LOG_DIR / f"debug_schedule_meta_{account_id}_{ts}.png"
+        page.screenshot(path=str(shot_path))
+        logger.warning("[meta:%s] Saved schedule debug screenshot: %s", account_id, shot_path)
+        return shot_path
+    except Exception as exc:
+        logger.warning("[meta:%s] Could not save schedule debug screenshot: %s", account_id, exc)
+        return None
+
+
+def _meta_click_with_retry(page, locator, label: str, logger: logging.Logger, timeout: int = 15000) -> None:
+    """Click a Meta scheduling control with retry/Escape fallback and 2s settle pause."""
+    try:
+        locator.scroll_into_view_if_needed(timeout=5000)
+    except Exception:
+        pass
+    try:
+        locator.click(timeout=timeout)
+    except Exception as exc:
+        logger.warning("Retrying click on Meta '%s' after error: %s", label, exc)
+        try:
+            page.keyboard.press("Escape")
+        except Exception:
+            pass
+        time.sleep(1.0)
+        try:
+            locator.scroll_into_view_if_needed(timeout=5000)
+        except Exception:
+            pass
+        locator.click(timeout=timeout, force=True)
+    time.sleep(SCHEDULE_CLICK_DELAY_SEC)
+
+
+def _read_meta_el_value(el) -> str:
+    """Read value from an <input> or ARIA spinbutton element."""
+    try:
+        tag = (el.evaluate("node => node.tagName.toLowerCase()") or "").strip()
+        if tag == "input":
+            return (el.input_value() or "").strip()
+        aria_now = (el.get_attribute("aria-valuenow") or "").strip()
+        if aria_now:
+            return aria_now
+        aria_text = (el.get_attribute("aria-valuetext") or "").strip()
+        if aria_text:
+            return aria_text
+        return (el.inner_text() or "").strip()
+    except Exception:
+        return ""
+
+
+def _parse_meta_date_text(text: str, preferred_fmt: str | None = None):
+    """Parse a Meta Business Suite date string into a date object, or None."""
+    cleaned = re.sub(r"\s+", " ", (text or "").strip())
+    if not cleaned:
+        return None
+    fmts: list[str] = []
+    for fmt in (
+        preferred_fmt,
+        "%d %B %Y",
+        "%d %b %Y",
+        "%B %d, %Y",
+        "%b %d, %Y",
+        "%d/%m/%Y",
+        "%m/%d/%Y",
+        "%Y-%m-%d",
+    ):
+        if fmt:
+            norm = fmt.replace("%-d", "%d").replace("%-m", "%m")
+            if norm not in fmts:
+                fmts.append(norm)
+    for fmt in fmts:
+        try:
+            return datetime.strptime(cleaned, fmt).date()
+        except ValueError:
+            continue
+    return None
+
+
+def _parse_meta_int(text: str) -> int | None:
+    """Extract first integer from a spinbutton/input string."""
+    m = re.search(r"\d+", (text or "").strip())
+    if not m:
+        return None
+    return int(m.group(0))
+
+
+def _parse_meta_time_str(text: str) -> tuple[int, int] | None:
+    """Parse a single time input string (12h or 24h) into (hour_24, minute)."""
+    cleaned = re.sub(r"\s+", " ", (text or "").strip()).upper()
+    m12 = re.fullmatch(r"(\d{1,2})\s*:\s*(\d{2})\s*(AM|PM)", cleaned)
+    if m12:
+        h, m, ap = int(m12.group(1)), int(m12.group(2)), m12.group(3)
+        if 1 <= h <= 12 and 0 <= m <= 59:
+            h24 = 0 if h == 12 else h
+            if ap == "PM":
+                h24 += 12
+            return (h24, m)
+    m24 = re.fullmatch(r"(\d{1,2})\s*:\s*(\d{2})", cleaned)
+    if m24:
+        h, m = int(m24.group(1)), int(m24.group(2))
+        if 0 <= h <= 23 and 0 <= m <= 59:
+            return (h, m)
+    return None
+
+
+def _visible_locators(locator) -> list[Any]:
+    """Return currently visible elements from a Playwright locator."""
+    out: list[Any] = []
+    try:
+        count = locator.count()
+    except Exception:
+        return out
+    for idx in range(count):
+        el = locator.nth(idx)
+        try:
+            if el.is_visible():
+                out.append(el)
+        except Exception:
+            continue
+    return out
+
+
+def _meta_fill_field(page, el, value: str, label: str, logger: logging.Logger, use_typing: bool = False) -> None:
+    """Click a Meta input/spinbutton (with 2s pause), replace its value, and settle."""
+    _meta_click_with_retry(page, el, label, logger)
+    tag = ""
+    try:
+        tag = (el.evaluate("node => node.tagName.toLowerCase()") or "").strip()
+    except Exception:
+        pass
+    page.keyboard.press("Meta+A")
+    page.keyboard.press("Backspace")
+    if use_typing or tag != "input":
+        page.keyboard.type(value, delay=60)
+    else:
+        try:
+            el.fill(value)
+        except Exception:
+            page.keyboard.type(value, delay=60)
+    time.sleep(0.5)
+
+
+def _meta_schedule_controls(page) -> tuple[list[Any], list[Any], list[Any], list[Any], list[Any]]:
+    """Return visible (dates, hours, minutes, meridiems, single_time_inputs) on Meta Share step."""
+    dates = _visible_locators(page.locator("input[placeholder*='yyyy' i], input[aria-label*='Date' i]"))
+    hours = _visible_locators(
+        page.locator(
+            "input[aria-label*='hour' i], input[aria-label*='Hours' i], "
+            "[role='spinbutton'][aria-label*='hour' i]"
+        )
+    )
+    minutes = _visible_locators(
+        page.locator(
+            "input[aria-label*='minute' i], input[aria-label*='Minutes' i], "
+            "[role='spinbutton'][aria-label*='minute' i]"
+        )
+    )
+    meridiems = _visible_locators(
+        page.locator(
+            "input[aria-label*='meridiem' i], input[aria-label*='AM/PM' i], "
+            "[role='spinbutton'][aria-label*='meridiem' i], "
+            "[role='spinbutton'][aria-label*='AM/PM' i]"
+        )
+    )
+    single_times = _visible_locators(page.locator("input[type='time'], input[aria-label*='Time' i]"))
+    return dates, hours, minutes, meridiems, single_times
+
+
+def _verify_meta_schedule_datetime(page, publish_dt: datetime) -> tuple[bool, str]:
+    """Read back all visible Meta schedule date/time controls and verify they match publish_dt."""
+    dates, hours, minutes, meridiems, single_times = _meta_schedule_controls(page)
+    issues: list[str] = []
+
+    if not dates:
+        issues.append("no visible date inputs found")
+    for idx, inp in enumerate(dates):
+        ph = (inp.get_attribute("placeholder") or "").lower()
+        pref = "%m/%d/%Y" if ph.startswith("mm") else "%d/%m/%Y"
+        actual = _read_meta_el_value(inp)
+        parsed = _parse_meta_date_text(actual, preferred_fmt=pref)
+        if parsed != publish_dt.date():
+            issues.append(f"date[{idx}] expected {publish_dt.strftime('%Y-%m-%d')} got '{actual}'")
+
+    if hours and minutes:
+        use_24h = len(meridiems) == 0
+        expected_hour = publish_dt.hour if use_24h else (int(publish_dt.strftime("%I")))
+        expected_min = publish_dt.minute
+        expected_ampm = publish_dt.strftime("%p").upper()
+
+        for idx, h_el in enumerate(hours):
+            actual_h = _read_meta_el_value(h_el)
+            if _parse_meta_int(actual_h) != expected_hour:
+                issues.append(
+                    f"hour[{idx}] expected {expected_hour:02d} ({'24h' if use_24h else '12h'}) got '{actual_h}'"
+                )
+        for idx, m_el in enumerate(minutes):
+            actual_m = _read_meta_el_value(m_el)
+            if _parse_meta_int(actual_m) != expected_min:
+                issues.append(f"minute[{idx}] expected {expected_min:02d} got '{actual_m}'")
+        if not use_24h:
+            for idx, a_el in enumerate(meridiems):
+                actual_a = _read_meta_el_value(a_el).upper()
+                if expected_ampm not in actual_a:
+                    issues.append(f"meridiem[{idx}] expected {expected_ampm} got '{actual_a}'")
+    elif single_times:
+        for idx, t_el in enumerate(single_times):
+            actual_t = _read_meta_el_value(t_el)
+            if _parse_meta_time_str(actual_t) != (publish_dt.hour, publish_dt.minute):
+                issues.append(f"time[{idx}] expected {publish_dt.strftime('%H:%M')} got '{actual_t}'")
+    else:
+        issues.append("no visible time inputs found")
+
+    return (len(issues) == 0), "; ".join(issues)
+
+
+def _set_meta_schedule_datetime(
+    page,
+    publish_dt: datetime,
+    logger: logging.Logger,
+    account_id: str = "meta",
+) -> None:
+    """Select Schedule option in Meta Business Suite Share step, enter date+time with 2s pauses, and verify."""
     sched_opt = _first_visible(
         page,
         (
@@ -853,62 +1078,132 @@ def _set_meta_schedule_datetime(page, publish_dt: datetime, logger: logging.Logg
         ),
     )
     if sched_opt is None:
+        _save_meta_schedule_debug_screenshot(page, account_id, logger)
         raise RuntimeError("Could not find 'Schedule' option on Meta Reels Share step.")
-    sched_opt.click()
-    time.sleep(1.2)
+    _meta_click_with_retry(page, sched_opt, "Schedule tab/option", logger)
 
-    date_str_slash = publish_dt.strftime("%d/%m/%Y")
-    date_str_us = publish_dt.strftime("%m/%d/%Y")
+    dates, hours, minutes, meridiems, single_times = _meta_schedule_controls(page)
+    if not dates:
+        time.sleep(SCHEDULE_CLICK_DELAY_SEC)
+        dates, hours, minutes, meridiems, single_times = _meta_schedule_controls(page)
 
-    # Meta Business Suite renders date inputs as text inputs (e.g. placeholder dd/mm/yyyy or mm/dd/yyyy)
-    date_inputs = page.locator("input[placeholder*='yyyy' i], input[aria-label*='Date' i]")
-    if date_inputs.count() > 0:
-        for idx in range(date_inputs.count()):
-            inp = date_inputs.nth(idx)
-            if not inp.is_visible():
-                continue
-            ph = (inp.get_attribute("placeholder") or "").lower()
-            val = date_str_us if ph.startswith("mm") else date_str_slash
-            inp.click(click_count=3)
-            inp.fill(val)
+    # Set each visible date input with format fallback (supports dd/mm/yyyy, mm/dd/yyyy, and 'dd MMMM yyyy')
+    for idx, inp in enumerate(dates):
+        ph = (inp.get_attribute("placeholder") or "").lower()
+        pref_fmt = "%m/%d/%Y" if ph.startswith("mm") else "%d/%m/%Y"
+        candidate_fmts: list[str] = []
+        base_order = (
+            ("%m/%d/%Y", "%-m/%-d/%Y", "%d %B %Y", "%-d %B %Y", "%B %-d, %Y", "%d/%m/%Y", "%Y-%m-%d")
+            if ph.startswith("mm")
+            else ("%d/%m/%Y", "%-d/%-m/%Y", "%d %B %Y", "%-d %B %Y", "%d %b %Y", "%m/%d/%Y", "%Y-%m-%d")
+        )
+        for fmt in base_order:
+            if fmt not in candidate_fmts:
+                candidate_fmts.append(fmt)
+
+        applied = False
+        last_val = ""
+        for attempt_idx, fmt in enumerate(candidate_fmts):
+            val = publish_dt.strftime(fmt)
+            _meta_fill_field(page, inp, val, f"date[{idx}]", logger, use_typing=(attempt_idx >= 2))
             inp.press("Tab")
-            time.sleep(0.4)
+            time.sleep(SCHEDULE_CLICK_DELAY_SEC)
+            last_val = _read_meta_el_value(inp)
+            if _parse_meta_date_text(last_val, preferred_fmt=fmt) == publish_dt.date():
+                applied = True
+                break
+            # Some calendars require Escape to commit/close cleanly
+            page.keyboard.press("Escape")
+            time.sleep(SCHEDULE_CLICK_DELAY_SEC)
+            last_val = _read_meta_el_value(inp)
+            if _parse_meta_date_text(last_val, preferred_fmt=pref_fmt) == publish_dt.date():
+                applied = True
+                break
+        if not applied:
+            logger.warning(
+                "[meta:%s] date[%d] could not verify %s (last value='%s').",
+                account_id,
+                idx,
+                publish_dt.strftime("%Y-%m-%d"),
+                last_val,
+            )
 
-    # Meta time inputs are typically spinbuttons (hours, minutes, AM/PM) or HH:MM input
-    hour_12 = publish_dt.strftime("%I").lstrip("0") or "12"
-    minute_str = publish_dt.strftime("%M")
-    ampm_str = publish_dt.strftime("%p")
+    # Set time inputs — detect 24-hour mode (no AM/PM meridiem field visible, e.g. '13 : 35')
+    if hours and minutes:
+        use_24h = len(meridiems) == 0
+        if not use_24h:
+            for h_el in hours:
+                existing_h = _parse_meta_int(_read_meta_el_value(h_el))
+                if existing_h is not None and (existing_h == 0 or existing_h > 12):
+                    use_24h = True
+                    break
 
-    hour_inputs = page.locator("input[aria-label*='hour' i], input[aria-label*='Hours' i]")
-    min_inputs = page.locator("input[aria-label*='minute' i], input[aria-label*='Minutes' i]")
-    meridiem_inputs = page.locator("input[aria-label*='meridiem' i], input[aria-label*='AM/PM' i]")
+        hour_str = publish_dt.strftime("%H") if use_24h else (publish_dt.strftime("%I").lstrip("0") or "12")
+        expected_hour = publish_dt.hour if use_24h else int(publish_dt.strftime("%I"))
+        minute_str = publish_dt.strftime("%M")
+        expected_min = publish_dt.minute
+        ampm_str = publish_dt.strftime("%p")
 
-    if hour_inputs.count() > 0 and min_inputs.count() > 0:
-        for idx in range(hour_inputs.count()):
-            h_el = hour_inputs.nth(idx)
-            if not h_el.is_visible():
-                continue
-            h_el.click(click_count=3)
-            h_el.fill(hour_12)
-        for idx in range(min_inputs.count()):
-            m_el = min_inputs.nth(idx)
-            if not m_el.is_visible():
-                continue
-            m_el.click(click_count=3)
-            m_el.fill(minute_str)
-        for idx in range(meridiem_inputs.count()):
-            a_el = meridiem_inputs.nth(idx)
-            if not a_el.is_visible():
-                continue
-            a_el.click(click_count=3)
-            a_el.fill(ampm_str)
-    else:
-        time_input = _first_visible(page, ("input[type='time']", "input[aria-label*='Time' i]"))
-        if time_input is not None:
-            time_input.fill(publish_dt.strftime("%H:%M"))
+        logger.info(
+            "[meta:%s] Setting Meta time in %s mode: hour=%s min=%s%s",
+            account_id,
+            "24h" if use_24h else "12h",
+            hour_str,
+            minute_str,
+            "" if use_24h else f" {ampm_str}",
+        )
 
-    time.sleep(0.8)
-    logger.info("Set Meta Reel schedule datetime to %s", publish_dt.strftime("%Y-%m-%d %I:%M %p"))
+        for idx, h_el in enumerate(hours):
+            for retry in range(3):
+                _meta_fill_field(page, h_el, hour_str, f"hour[{idx}]", logger, use_typing=(retry > 0))
+                h_el.press("Tab")
+                time.sleep(SCHEDULE_CLICK_DELAY_SEC)
+                if _parse_meta_int(_read_meta_el_value(h_el)) == expected_hour:
+                    break
+        for idx, m_el in enumerate(minutes):
+            for retry in range(3):
+                _meta_fill_field(page, m_el, minute_str, f"minute[{idx}]", logger, use_typing=(retry > 0))
+                m_el.press("Tab")
+                time.sleep(SCHEDULE_CLICK_DELAY_SEC)
+                if _parse_meta_int(_read_meta_el_value(m_el)) == expected_min:
+                    break
+        if not use_24h:
+            for idx, a_el in enumerate(meridiems):
+                for retry in range(3):
+                    _meta_fill_field(page, a_el, ampm_str, f"meridiem[{idx}]", logger, use_typing=(retry > 0))
+                    if ampm_str.upper() in _read_meta_el_value(a_el).upper():
+                        time.sleep(SCHEDULE_CLICK_DELAY_SEC)
+                        break
+                    # Fallback: type single letter 'a' or 'p' which Meta spinbuttons accept directly
+                    _meta_click_with_retry(page, a_el, f"meridiem[{idx}] key", logger)
+                    page.keyboard.press(ampm_str[0].lower())
+                    time.sleep(SCHEDULE_CLICK_DELAY_SEC)
+                    if ampm_str.upper() in _read_meta_el_value(a_el).upper():
+                        break
+    elif single_times:
+        target_24 = publish_dt.strftime("%H:%M")
+        target_12 = publish_dt.strftime("%-I:%M %p")
+        for idx, t_el in enumerate(single_times):
+            for retry in range(3):
+                val = target_24 if retry < 2 else target_12
+                _meta_fill_field(page, t_el, val, f"time[{idx}]", logger, use_typing=(retry > 0))
+                t_el.press("Tab")
+                time.sleep(SCHEDULE_CLICK_DELAY_SEC)
+                if _parse_meta_time_str(_read_meta_el_value(t_el)) == (publish_dt.hour, publish_dt.minute):
+                    break
+
+    ok, detail = _verify_meta_schedule_datetime(page, publish_dt)
+    if not ok:
+        _save_meta_schedule_debug_screenshot(page, account_id, logger)
+        raise RuntimeError(
+            f"Meta schedule verification failed for {publish_dt.strftime('%Y-%m-%d %H:%M')} ({detail})."
+        )
+
+    logger.info(
+        "[meta:%s] Set & verified Meta Reel schedule datetime to %s",
+        account_id,
+        publish_dt.strftime("%Y-%m-%d %I:%M %p"),
+    )
 
 
 def upload_single_reel(
@@ -1067,7 +1362,7 @@ def upload_single_reel(
 
     # Set Schedule datetime or Share now
     if meta["visibility"] == "schedule" and publish_dt is not None:
-        _set_meta_schedule_datetime(page, publish_dt, logger)
+        _set_meta_schedule_datetime(page, publish_dt, logger, account_id=account_id)
         submit_selectors = (
             "[role='button']:has-text('Schedule'):not([aria-disabled='true'])",
             "button:has-text('Schedule'):not(:disabled)",
@@ -1103,6 +1398,18 @@ def upload_single_reel(
 
     if final_btn is None:
         raise RuntimeError(f"Meta Business Suite did not enable final Schedule/Share button for '{video_path.name}'.")
+
+    # Re-verify schedule datetime right before submitting in case Meta reset fields while processing
+    if meta["visibility"] == "schedule" and publish_dt is not None:
+        ok, detail = _verify_meta_schedule_datetime(page, publish_dt)
+        if not ok:
+            logger.warning(
+                "[meta:%s] Schedule drifted before submit (%s); re-applying %s...",
+                account_id,
+                detail,
+                publish_dt.strftime("%Y-%m-%d %H:%M"),
+            )
+            _set_meta_schedule_datetime(page, publish_dt, logger, account_id=account_id)
 
     final_btn.click()
     time.sleep(4.0)

@@ -338,6 +338,50 @@
     .dirty-indicator { color: var(--warn); font-size: 11.5px; font-weight: 600; display: none; }
     .dirty-indicator.show { display: inline-flex; align-items: center; gap: 4px; }
     .empty-state { padding: 36px 20px; text-align: center; color: var(--muted); }
+
+    /* Live Interactive Box */
+    .live-box-backdrop {
+      position: fixed; inset: 0; background: rgba(4, 6, 10, 0.82); backdrop-filter: blur(5px);
+      display: none; align-items: center; justify-content: center; z-index: 160; padding: 16px;
+    }
+    .live-box-backdrop.open { display: flex; }
+    .live-box-shell {
+      width: min(1160px, 96vw); max-height: 94vh; display: flex; flex-direction: column;
+      background: #0f131c; border: 1px solid var(--border-strong); border-radius: 14px;
+      overflow: hidden; box-shadow: 0 28px 80px rgba(0, 0, 0, 0.65);
+    }
+    .live-box-head {
+      display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap;
+      padding: 10px 14px; background: var(--panel-2); border-bottom: 1px solid var(--border);
+    }
+    .live-box-pills { display: flex; gap: 6px; flex-wrap: wrap; padding: 7px 14px; background: #121621; border-bottom: 1px solid var(--border); }
+    .live-box-pill {
+      font-size: 11px; padding: 3px 9px; border-radius: 999px; border: 1px solid var(--border);
+      background: var(--bg-elev); color: var(--muted); cursor: pointer;
+    }
+    .live-box-pill.active { background: var(--accent-glow); border-color: var(--accent); color: #fff; font-weight: 600; }
+    .live-box-toolbar {
+      display: flex; align-items: center; gap: 6px; padding: 8px 14px;
+      background: var(--panel); border-bottom: 1px solid var(--border); flex-wrap: wrap;
+    }
+    .live-box-toolbar input { flex: 1; min-width: 180px; padding: 5px 9px; font-size: 12px; }
+    .live-box-stage {
+      flex: 1; min-height: 360px; max-height: 66vh; overflow: auto;
+      display: grid; place-items: center; background: #05070a; padding: 10px;
+    }
+    .live-box-stage img {
+      max-width: 100%; max-height: 62vh; width: auto; height: auto;
+      border-radius: 8px; border: 1px solid var(--border); cursor: pointer; display: block;
+      outline: none; user-select: none;
+    }
+    .live-box-foot {
+      display: flex; align-items: center; gap: 6px; padding: 8px 14px;
+      background: var(--panel); border-top: 1px solid var(--border); flex-wrap: wrap;
+    }
+    .live-box-foot input { flex: 1; min-width: 200px; padding: 6px 9px; font-size: 12px; }
+    .acct-status-dot { width: 7px; height: 7px; border-radius: 50%; display: inline-block; background: var(--dim); flex-shrink: 0; }
+    .acct-status-dot.ok { background: var(--ok); }
+    .acct-status-dot.live { background: var(--accent); box-shadow: 0 0 0 3px rgba(108,140,255,.28); }
   </style>
 </head>
 <body>
@@ -357,6 +401,7 @@
     <div class="actions">
       <a class="btn" href="/">&larr; AutoHub</a>
       <a class="btn" href="/fan">⚡ Fan / Sigma Clipper</a>
+      <button id="liveBoxesHeaderBtn" class="sm" style="display:none" onclick="openFirstLiveBox()">Live Boxes (<span id="liveBoxesCount">0</span>)</button>
       <button onclick="openBulkModal()">+ Bulk 50 Niches</button>
       <button onclick="runOrchestrator(true)">Dry Run All</button>
       <button class="warn" onclick="runOrchestrator(false, true)">Retry Failed</button>
@@ -579,6 +624,68 @@
   </div>
 </div>
 
+<!-- New Isolated Account Modal -->
+<div class="modal-backdrop" id="newAcctModal">
+  <div class="modal" style="max-width:460px;">
+    <div class="modal-head">
+      <h3 id="newAcctTitle">Add New Account</h3>
+      <button class="ghost xs" onclick="closeModal('newAcctModal')">✕</button>
+    </div>
+    <p style="color:var(--muted);font-size:12px;margin:0 0 10px;">Creates a completely separate Chrome profile folder so this channel stays isolated from your other accounts.</p>
+    <input type="hidden" id="naNicheId" />
+    <input type="hidden" id="naPlatId" />
+    <label>Account / Channel Name</label>
+    <input id="naName" placeholder="e.g. CodeCraft Daily" />
+    <label>Account ID (optional, auto-generated)</label>
+    <input id="naId" placeholder="e.g. codecraft_daily" />
+    <label class="switch" style="margin-top:12px;">
+      <input type="checkbox" id="naOpenLive" checked />
+      <span class="slider"></span>
+      <span>Open Live Box Login right after creating</span>
+    </label>
+    <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:16px;">
+      <button onclick="closeModal('newAcctModal')">Cancel</button>
+      <button class="primary" onclick="submitNewAccount()">Create & Link</button>
+    </div>
+  </div>
+</div>
+
+<!-- Live Interactive Login Box Modal -->
+<div class="live-box-backdrop" id="liveBoxModal" onclick="if(event.target===this) closeLiveBoxView()">
+  <div class="live-box-shell">
+    <div class="live-box-head">
+      <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
+        <span class="pulse-dot running"></span>
+        <strong id="liveBoxTitle">Live Box</strong>
+        <span class="badge accent" id="liveBoxStatus">Connecting…</span>
+      </div>
+      <div style="display:flex;gap:6px;flex-wrap:wrap;">
+        <button class="xs" onclick="switchLiveBoxToNative()" title="If Google blocks headless sign-in, open this exact profile in regular Chrome">Open Chrome Window</button>
+        <button class="xs danger" onclick="stopAndCloseLiveBox()">Close & Save Session</button>
+        <button class="xs ghost" onclick="closeLiveBoxView()" title="Hide box while keeping browser running">Hide</button>
+      </div>
+    </div>
+    <div class="live-box-pills" id="liveBoxPills" style="display:none;"></div>
+    <div class="live-box-toolbar">
+      <button class="xs" onclick="sendLiveBoxInput({action:'back'})" title="Back">←</button>
+      <button class="xs" onclick="sendLiveBoxInput({action:'reload'})" title="Reload">↻</button>
+      <input id="liveBoxUrl" placeholder="https://..." onkeydown="if(event.key==='Enter'){sendLiveBoxInput({action:'goto',url:this.value.trim()});}" />
+      <button class="xs" onclick="sendLiveBoxInput({action:'goto',url:document.getElementById('liveBoxUrl').value.trim()})">Go</button>
+    </div>
+    <div class="live-box-stage">
+      <img id="liveBoxImg" alt="Live browser view" tabindex="0" />
+    </div>
+    <div class="live-box-foot">
+      <input id="liveBoxType" placeholder="Type email, password, or text here and press Enter to send to the box…" onkeydown="if(event.key==='Enter'){sendLiveBoxType();}" />
+      <button class="xs primary" onclick="sendLiveBoxType()">Send Text</button>
+      <button class="xs" onclick="sendLiveBoxInput({action:'key',key:'Enter'})">Enter</button>
+      <button class="xs" onclick="sendLiveBoxInput({action:'key',key:'Tab'})">Tab</button>
+      <button class="xs" onclick="sendLiveBoxInput({action:'key',key:'Backspace'})">⌫</button>
+      <button class="xs" onclick="sendLiveBoxInput({action:'key',key:'Escape'})">Esc</button>
+    </div>
+  </div>
+</div>
+
 <div class="toast-wrap" id="toastWrap"></div>
 
 <script>
@@ -590,12 +697,17 @@
 
   let SUMMARY = { platforms: [], niches: [], progress: {}, settings: {} };
   let MATRIX = { niches: {} };
+  let ACCOUNTS = { youtube: [], meta: [], live_boxes: [] };
   let ERRORS = [];
   let SELECTED = null;
   let ACTIVE_TAB = 'niches';
   let SIDEBAR_FILTER = 'all';
   let PLAT_FILTER = 'all';
   let DIRTY = false;
+  let LIVE_BOX = null; // { bot, profile_id, label, niche_id, platform_id }
+  let LIVE_BOX_TIMER = null;
+  let LIVE_BOX_INFLIGHT = false;
+  let LIVE_BOX_VP = { w: 1280, h: 860 };
 
   function esc(v) {
     return String(v ?? '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
@@ -640,9 +752,12 @@
 
   async function refresh(skipEditorIfDirty=true) {
     try {
-      const [s, m] = await Promise.all([api('/api/multi/summary'), api('/api/multi/matrix')]);
+      const [s, m, a] = await Promise.all([api('/api/multi/summary'), api('/api/multi/matrix'), api('/api/multi/accounts')]);
       SUMMARY = s;
       MATRIX = m;
+      if (a && a.ok) ACCOUNTS = a;
+      renderLiveBoxesBadge();
+      updateExistingAccountStatuses(SELECTED);
       renderHeaderAndKpis();
       renderNicheList();
       if (ACTIVE_TAB === 'matrix') renderMatrix();
@@ -886,18 +1001,55 @@
     document.getElementById('platGrid').innerHTML = plats.map(pm => {
       const pcfg = n.platforms[pm.id] || {};
       const ps = (s.platform_stats || {})[pm.id] || { uploaded: 0, failed: 0 };
-      const fields = (pm.config_fields || []).map(f => {
-        const val = pcfg[f] ?? '';
-        const isSecret = /token|secret|password/i.test(f);
-        const inpId = `fld_${pm.id}_${f}`;
-        return `
-          <label>${esc(f)}</label>
+      const isExistingAcct = pm.id === 'youtube' || pm.id === 'meta';
+      let fields = '';
+      if (pm.id === 'youtube' || pm.id === 'meta') {
+        const keyField = pm.id === 'youtube' ? 'channel_id' : 'meta_account_id';
+        const curVal = String(pcfg[keyField] || '').trim();
+        const acctList = pm.id === 'youtube' ? (ACCOUNTS.youtube || []) : (ACCOUNTS.meta || []);
+        const matched = acctList.find(a => a.id === curVal);
+        const dotCls = matched?.live_cdp ? 'live' : (matched?.chrome_open ? 'live' : (matched?.profile_exists ? 'ok' : ''));
+        const statusTxt = matched
+          ? (matched.live_cdp ? 'Live box active' : (matched.chrome_open ? 'Chrome window open — sign in there, or click Live Box Login to switch' : (matched.profile_exists ? 'Profile ready (isolated session)' : 'Not logged in yet')))
+          : 'No account linked — pick one or create a new one';
+        const opts = `<option value="">-- Select ${pm.id === 'youtube' ? 'YouTube' : 'Meta'} account --</option>` +
+          acctList.map(a => `<option value="${esc(a.id)}" ${a.id === curVal ? 'selected' : ''}>${esc(a.name)} (${esc(a.id)})${a.live_cdp ? ' · LIVE' : (a.chrome_open ? ' · OPEN' : (a.profile_exists ? ' · ✓' : ' · login needed'))}</option>`).join('');
+        fields = `
+          <label>${esc(keyField)}</label>
           <div class="input-row">
-            <input id="${inpId}" type="${isSecret ? 'password' : 'text'}" data-plat="${pm.id}" data-field="${f}" value="${esc(val)}" oninput="syncFieldLocal('${nid}','${pm.id}','${f}',this.value)" />
-            ${isSecret ? `<button class="xs" type="button" onclick="toggleSecret('${inpId}', this)">Show</button>` : ''}
+            <select id="fld_${pm.id}_${keyField}" onchange="syncFieldLocal('${nid}','${pm.id}','${keyField}',this.value); renderPlatformCardsOnly('${nid}');">
+              ${opts}
+            </select>
+            <button class="xs" type="button" onclick="openNewAccountModal('${esc(nid)}','${pm.id}')" title="Create a fresh separate Chrome profile for a different account">+ New</button>
+          </div>
+          <div style="display:flex;align-items:center;gap:6px;margin-top:5px;font-size:11px;color:var(--muted);">
+            <span class="acct-status-dot ${dotCls}" id="acctDot_${pm.id}"></span>
+            <span id="acctTxt_${pm.id}">${esc(statusTxt)}</span>
           </div>`;
-      }).join('');
-      const canLogin = pm.mode === 'browser' || pm.fallback_mode === 'browser';
+        if (pm.id === 'meta') {
+          const postTo = String(pcfg.post_to || 'both');
+          fields += `
+            <label>post_to</label>
+            <select id="fld_meta_post_to" onchange="syncFieldLocal('${nid}','meta','post_to',this.value)">
+              <option value="both" ${postTo==='both'?'selected':''}>both (IG + FB Reels)</option>
+              <option value="instagram" ${postTo==='instagram'?'selected':''}>instagram only</option>
+              <option value="facebook" ${postTo==='facebook'?'selected':''}>facebook only</option>
+            </select>`;
+        }
+      } else {
+        fields = (pm.config_fields || []).map(f => {
+          const val = pcfg[f] ?? '';
+          const isSecret = /token|secret|password/i.test(f);
+          const inpId = `fld_${pm.id}_${f}`;
+          return `
+            <label>${esc(f)}</label>
+            <div class="input-row">
+              <input id="${inpId}" type="${isSecret ? 'password' : 'text'}" data-plat="${pm.id}" data-field="${f}" value="${esc(val)}" oninput="syncFieldLocal('${nid}','${pm.id}','${f}',this.value)" />
+              ${isSecret ? `<button class="xs" type="button" onclick="toggleSecret('${inpId}', this)">Show</button>` : ''}
+            </div>`;
+        }).join('');
+      }
+      const canLogin = isExistingAcct || pm.mode === 'browser' || pm.fallback_mode === 'browser';
       return `
         <div class="plat-card ${pcfg.enabled ? 'enabled' : ''}" id="pcard_${pm.id}">
           <div class="plat-head">
@@ -915,7 +1067,8 @@
           </div>
           <div style="flex:1">${fields}</div>
           <div class="plat-foot">
-            ${canLogin ? `<button class="xs" style="flex:1;justify-content:center;" onclick="loginBrowser('${esc(nid)}','${pm.id}')">Login Browser</button>` : ''}
+            ${canLogin ? `<button class="xs primary" style="flex:1;justify-content:center;" onclick="openLiveBoxLogin('${esc(nid)}','${pm.id}')">Live Box Login</button>` : ''}
+            ${canLogin ? `<button class="xs" onclick="loginBrowser('${esc(nid)}','${pm.id}')" title="Open a native Chrome window instead">Chrome</button>` : ''}
             <button class="xs" onclick="runOrchestrator(false, false, '${esc(nid)}', '${pm.id}')">Run Only This</button>
           </div>
         </div>`;
@@ -1201,10 +1354,242 @@
   }
 
   async function loginBrowser(nid, pid) {
-    const res = await api('/api/multi/login', 'POST', { niche_id: nid, platform_id: pid });
-    if (res.ok) toast(`Opening ${pid} Chrome window for "${nid}" — log in once to save session`, 'ok');
+    const ncfg = MATRIX.niches[nid]?.platforms?.[pid] || {};
+    const acctId = pid === 'youtube' ? (ncfg.channel_id || '') : (pid === 'meta' ? (ncfg.meta_account_id || '') : '');
+    const res = await api('/api/multi/login', 'POST', { niche_id: nid, platform_id: pid, account_id: acctId });
+    if (res.ok) toast(`Opening ${pid} Chrome window for "${acctId || nid}" — log in once to save session`, 'ok');
     else toast(res.error || 'Could not open login browser', 'err');
   }
+
+  /* New Isolated Account Creation */
+  function openNewAccountModal(nid, pid) {
+    const n = MATRIX.niches[nid] || {};
+    document.getElementById('naNicheId').value = nid;
+    document.getElementById('naPlatId').value = pid;
+    document.getElementById('newAcctTitle').textContent =
+      pid === 'youtube' ? 'New Isolated YouTube Account' : 'New Isolated Instagram / Meta Account';
+    const suggested = pid === 'youtube' ? (n.name || nid) : `${n.name || nid} IG`;
+    const suggestedId = pid === 'youtube' ? nid : `ig_${nid}`;
+    document.getElementById('naName').value = suggested;
+    document.getElementById('naId').value = suggestedId;
+    document.getElementById('naOpenLive').checked = true;
+    openModal('newAcctModal');
+  }
+
+  async function submitNewAccount() {
+    const niche_id = document.getElementById('naNicheId').value;
+    const platform_id = document.getElementById('naPlatId').value;
+    const name = document.getElementById('naName').value.trim();
+    const account_id = document.getElementById('naId').value.trim() || name;
+    const openLive = document.getElementById('naOpenLive').checked;
+    if (!name) return toast('Enter an account name', 'err');
+    const res = await api('/api/multi/create-account', 'POST', { niche_id, platform_id, name, account_id });
+    if (!res.ok) return toast(res.error || 'Could not create account', 'err');
+    closeModal('newAcctModal');
+    toast(`Created & linked ${platform_id} account "${res.account_id}"`, 'ok');
+    await refresh(false);
+    if (niche_id === SELECTED) renderEditor(niche_id);
+    if (openLive) openLiveBoxLogin(niche_id, platform_id, res.account_id);
+  }
+
+  /* Live Interactive CDP Box */
+  function renderLiveBoxesBadge() {
+    const boxes = ACCOUNTS.live_boxes || [];
+    const btn = document.getElementById('liveBoxesHeaderBtn');
+    const cnt = document.getElementById('liveBoxesCount');
+    if (btn && cnt) {
+      cnt.textContent = boxes.length;
+      btn.style.display = boxes.length > 0 ? 'inline-flex' : 'none';
+    }
+    const pills = document.getElementById('liveBoxPills');
+    if (pills) {
+      if (boxes.length > 1) {
+        pills.style.display = 'flex';
+        pills.innerHTML = boxes.map(b => {
+          const isActive = LIVE_BOX && LIVE_BOX.bot === b.bot && LIVE_BOX.profile_id === b.profile_id;
+          return `<span class="live-box-pill ${isActive ? 'active' : ''}" onclick='connectLiveBox(${JSON.stringify({bot:b.bot,profile_id:b.profile_id,label:b.label})})'>${esc(b.label)}</span>`;
+        }).join('');
+      } else {
+        pills.style.display = 'none';
+      }
+    }
+  }
+
+  function openFirstLiveBox() {
+    const first = (ACCOUNTS.live_boxes || [])[0];
+    if (first) connectLiveBox(first);
+  }
+
+  function updateExistingAccountStatuses(nid) {
+    if (!nid || !MATRIX.niches[nid]) return;
+    ['youtube', 'meta'].forEach(pid => {
+      const dot = document.getElementById(`acctDot_${pid}`);
+      const txt = document.getElementById(`acctTxt_${pid}`);
+      if (!dot || !txt) return;
+      const keyField = pid === 'youtube' ? 'channel_id' : 'meta_account_id';
+      const curVal = String(MATRIX.niches[nid]?.platforms?.[pid]?.[keyField] || '').trim();
+      const list = pid === 'youtube' ? (ACCOUNTS.youtube || []) : (ACCOUNTS.meta || []);
+      const matched = list.find(a => a.id === curVal);
+      dot.className = 'acct-status-dot ' + (matched?.live_cdp || matched?.chrome_open ? 'live' : (matched?.profile_exists ? 'ok' : ''));
+      txt.textContent = matched
+        ? (matched.live_cdp ? 'Live box active' : (matched.chrome_open ? 'Chrome window open — sign in there, or click Live Box Login to switch' : (matched.profile_exists ? 'Profile ready (isolated session)' : 'Not logged in yet')))
+        : 'No account linked — pick one or create a new one';
+    });
+  }
+
+  async function openLiveBoxLogin(nid, pid, explicitAcctId='', replace=false) {
+    const ncfg = MATRIX.niches[nid]?.platforms?.[pid] || {};
+    const acctId = explicitAcctId || (pid === 'youtube' ? (ncfg.channel_id || '') : (pid === 'meta' ? (ncfg.meta_account_id || '') : ''));
+    if ((pid === 'youtube' || pid === 'meta') && !acctId) {
+      openNewAccountModal(nid, pid);
+      return;
+    }
+    toast(`Starting Live Box for ${acctId || pid}…`, '');
+    const res = await api('/api/multi/live_login', 'POST', { niche_id: nid, platform_id: pid, account_id: acctId, replace });
+    if (!res.ok) {
+      if (res.locked && !replace) {
+        if (confirm(`${res.error}\n\nClose that Chrome window and open this profile in the Live Box instead?`)) {
+          return openLiveBoxLogin(nid, pid, acctId, true);
+        }
+        return;
+      }
+      toast(res.error || 'Could not start Live Box', 'err');
+      return;
+    }
+    connectLiveBox({
+      bot: res.bot,
+      profile_id: res.profile_id,
+      label: res.label || acctId || pid,
+      niche_id: nid,
+      platform_id: pid,
+      account_id: acctId,
+    });
+    refresh(true);
+  }
+
+  function connectLiveBox(item) {
+    LIVE_BOX = item;
+    document.getElementById('liveBoxTitle').textContent = `Live Box · ${item.label || item.profile_id}`;
+    document.getElementById('liveBoxStatus').textContent = 'Connecting…';
+    document.getElementById('liveBoxModal').classList.add('open');
+    renderLiveBoxesBadge();
+    if (LIVE_BOX_TIMER) clearInterval(LIVE_BOX_TIMER);
+    fetchLiveBoxFrame();
+    LIVE_BOX_TIMER = setInterval(fetchLiveBoxFrame, 550);
+  }
+
+  function closeLiveBoxView() {
+    if (LIVE_BOX_TIMER) { clearInterval(LIVE_BOX_TIMER); LIVE_BOX_TIMER = null; }
+    LIVE_BOX = null;
+    LIVE_BOX_INFLIGHT = false;
+    document.getElementById('liveBoxModal').classList.remove('open');
+  }
+
+  async function stopAndCloseLiveBox() {
+    if (!LIVE_BOX) return;
+    const { bot, profile_id, label } = LIVE_BOX;
+    const res = await api('/api/live_preview/close_chrome', 'POST', { bot, profile_id, force: true });
+    toast(res.message || `Saved session & closed ${label}`, res.ok ? 'ok' : 'err');
+    closeLiveBoxView();
+    refresh(true);
+  }
+
+  async function switchLiveBoxToNative() {
+    if (!LIVE_BOX) return;
+    const target = { ...LIVE_BOX };
+    await api('/api/live_preview/close_chrome', 'POST', { bot: target.bot, profile_id: target.profile_id, force: true });
+    closeLiveBoxView();
+    if (target.niche_id && target.platform_id) {
+      await api('/api/multi/login', 'POST', { niche_id: target.niche_id, platform_id: target.platform_id, account_id: target.account_id || '' });
+    } else {
+      await api('/api/live_preview/show_window', 'POST', { bot: target.bot, profile_id: target.profile_id });
+    }
+    toast(`Opened ${target.label || target.profile_id} in a native Chrome window`, 'ok');
+    refresh(true);
+  }
+
+  async function fetchLiveBoxFrame() {
+    if (!LIVE_BOX || LIVE_BOX_INFLIGHT) return;
+    LIVE_BOX_INFLIGHT = true;
+    try {
+      const url = `/api/live_preview/cdp_frame?bot=${encodeURIComponent(LIVE_BOX.bot)}&profile_id=${encodeURIComponent(LIVE_BOX.profile_id)}`;
+      const res = await fetch(url, { cache: 'no-store' });
+      const data = await res.json();
+      if (!res.ok || !data.ok) {
+        document.getElementById('liveBoxStatus').textContent = data.error || 'Disconnected';
+        if (res.status === 404) {
+          toast('Live Box closed.', '');
+          closeLiveBoxView();
+          refresh(true);
+        }
+        return;
+      }
+      LIVE_BOX_VP = { w: data.width || 1280, h: data.height || 860 };
+      document.getElementById('liveBoxImg').src = `data:image/jpeg;base64,${data.image_b64}`;
+      const uEl = document.getElementById('liveBoxUrl');
+      if (document.activeElement !== uEl) uEl.value = data.url || '';
+      document.getElementById('liveBoxStatus').textContent = 'LIVE · click, scroll & type active';
+    } catch (e) {
+      document.getElementById('liveBoxStatus').textContent = 'Reconnecting…';
+    } finally {
+      LIVE_BOX_INFLIGHT = false;
+    }
+  }
+
+  async function sendLiveBoxInput(payload) {
+    if (!LIVE_BOX) return;
+    try {
+      await api('/api/live_preview/cdp_input', 'POST', {
+        bot: LIVE_BOX.bot,
+        profile_id: LIVE_BOX.profile_id,
+        ...payload,
+      });
+      setTimeout(fetchLiveBoxFrame, 120);
+    } catch (e) {
+      toast('Input failed', 'err');
+    }
+  }
+
+  function sendLiveBoxType() {
+    const inp = document.getElementById('liveBoxType');
+    const text = inp.value;
+    if (!text) return;
+    sendLiveBoxInput({ action: 'type', text });
+    inp.value = '';
+  }
+
+  (function wireLiveBoxCanvas() {
+    const img = document.getElementById('liveBoxImg');
+    if (!img) return;
+    img.addEventListener('click', e => {
+      img.focus();
+      const rect = img.getBoundingClientRect();
+      if (!rect.width || !rect.height) return;
+      const x = ((e.clientX - rect.left) / rect.width) * LIVE_BOX_VP.w;
+      const y = ((e.clientY - rect.top) / rect.height) * LIVE_BOX_VP.h;
+      sendLiveBoxInput({ action: 'click', x, y });
+    });
+    img.addEventListener('wheel', e => {
+      e.preventDefault();
+      const rect = img.getBoundingClientRect();
+      const x = ((e.clientX - rect.left) / Math.max(1, rect.width)) * LIVE_BOX_VP.w;
+      const y = ((e.clientY - rect.top) / Math.max(1, rect.height)) * LIVE_BOX_VP.h;
+      sendLiveBoxInput({ action: 'wheel', x, y, dx: e.deltaX, dy: e.deltaY });
+    }, { passive: false });
+    img.addEventListener('keydown', e => {
+      if (!LIVE_BOX) return;
+      if (['Enter', 'Backspace', 'Tab', 'Escape', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.key)) {
+        e.preventDefault();
+        sendLiveBoxInput({ action: 'key', key: e.key });
+      } else if (e.key === ' ') {
+        e.preventDefault();
+        sendLiveBoxInput({ action: 'key', key: 'Space' });
+      } else if (e.key.length === 1 && !e.metaKey && !e.ctrlKey) {
+        e.preventDefault();
+        sendLiveBoxInput({ action: 'type', text: e.key });
+      }
+    });
+  })();
 
   /* Keyboard shortcuts */
   window.addEventListener('keydown', e => {

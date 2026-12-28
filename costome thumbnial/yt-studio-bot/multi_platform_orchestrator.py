@@ -71,20 +71,29 @@ def _has_api_credentials(platform_id: str, pcfg: dict[str, Any]) -> bool:
     return True
 
 
-def _run_existing_script(platform_id: str, pcfg: dict[str, Any], dry_run: bool) -> UploadResult:
+def _run_existing_script(
+    platform_id: str,
+    pcfg: dict[str, Any],
+    dry_run: bool,
+    video_folder: str = "",
+) -> UploadResult:
     """Delegate YouTube / Meta (IG+FB) batch to existing proven scripts."""
     if platform_id == "youtube":
         cid = str(pcfg.get("channel_id", "")).strip()
         if not cid:
             return UploadResult(ok=False, platform="youtube", method="existing", error="No YouTube channel_id linked.")
-        cmd = [PYTHON_BIN, str(BASE_DIR / "studio_uploader.py"), "--channel", cid]
+        cmd = [PYTHON_BIN, str(BASE_DIR / "studio_uploader.py"), "--run-now", "--channel", cid]
     elif platform_id == "meta":
         aid = str(pcfg.get("meta_account_id", "")).strip()
         if not aid:
             return UploadResult(ok=False, platform="meta", method="existing", error="No Meta account_id linked.")
-        cmd = [PYTHON_BIN, str(BASE_DIR / "meta_uploader.py"), "--account", aid]
+        cmd = [PYTHON_BIN, str(BASE_DIR / "meta_uploader.py"), "--run-now", "--account", aid]
     else:
         return UploadResult(ok=False, platform=platform_id, method="existing", error=f"Unsupported existing platform: {platform_id}")
+
+    vfolder = str(video_folder or "").strip()
+    if vfolder and Path(vfolder).expanduser().exists():
+        cmd += ["--video-folder", vfolder]
 
     if dry_run:
         return UploadResult(
@@ -310,7 +319,12 @@ def run_orchestrator(
                 progress["current_clip"] = "(batch runner)"
                 write_progress(progress)
                 _log(f"[{nid}] Triggering existing {existing_pid} uploader...")
-                res = _run_existing_script(existing_pid, platforms_cfg[existing_pid], dry_run=dry_run)
+                res = _run_existing_script(
+                    existing_pid,
+                    platforms_cfg[existing_pid],
+                    dry_run=dry_run,
+                    video_folder=folder_str,
+                )
                 if not dry_run:
                     record_upload_attempt(
                         niche_id=nid,

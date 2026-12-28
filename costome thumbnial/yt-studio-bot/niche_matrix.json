@@ -316,6 +316,110 @@
           "channel_name": ""
         }
       }
+    },
+    "codecraft_daily": {
+      "id": "codecraft_daily",
+      "name": "CodeCraft Daily",
+      "enabled": true,
+      "video_folder": "/Users/hariomsingh/Desktop/onelineclips/codecraft_daily clips",
+      "default_description": "ThePrimeagen + The PrimeTime",
+      "sort_order": "oldest_first",
+      "max_clips_per_run": 3,
+      "delay_between_platforms_sec": 4,
+      "delay_between_clips_sec": 8,
+      "platforms": {
+        "youtube": {
+          "enabled": true,
+          "mode": "existing",
+          "channel_id": "codecraft_daily"
+        },
+        "meta": {
+          "enabled": false,
+          "mode": "existing",
+          "meta_account_id": "",
+          "post_to": "both"
+        },
+        "telegram": {
+          "enabled": false,
+          "mode": "api",
+          "bot_token": "",
+          "chat_id": ""
+        },
+        "bluesky": {
+          "enabled": false,
+          "mode": "api",
+          "handle": "",
+          "app_password": ""
+        },
+        "threads": {
+          "enabled": false,
+          "mode": "api",
+          "profile_dir": "/Users/hariomsingh/Desktop/onelineclips/costome thumbnial/yt-studio-bot/profiles/multi/codecraft_daily/threads",
+          "user_id": "",
+          "access_token": "",
+          "public_video_base_url": ""
+        },
+        "dailymotion": {
+          "enabled": false,
+          "mode": "api",
+          "access_token": "",
+          "channel_slug": "",
+          "private": false
+        },
+        "linkedin": {
+          "enabled": false,
+          "mode": "api",
+          "profile_dir": "/Users/hariomsingh/Desktop/onelineclips/costome thumbnial/yt-studio-bot/profiles/multi/codecraft_daily/linkedin",
+          "access_token": "",
+          "author_urn": ""
+        },
+        "pinterest": {
+          "enabled": false,
+          "mode": "api",
+          "profile_dir": "/Users/hariomsingh/Desktop/onelineclips/costome thumbnial/yt-studio-bot/profiles/multi/codecraft_daily/pinterest",
+          "access_token": "",
+          "board_id": ""
+        },
+        "tiktok": {
+          "enabled": false,
+          "mode": "relay",
+          "relay_url": "",
+          "relay_secret": "",
+          "tiktok_access_token": "",
+          "privacy_level": "PUBLIC_TO_EVERYONE"
+        },
+        "x": {
+          "enabled": false,
+          "mode": "browser",
+          "profile_dir": "/Users/hariomsingh/Desktop/onelineclips/costome thumbnial/yt-studio-bot/profiles/multi/codecraft_daily/x"
+        },
+        "moj": {
+          "enabled": false,
+          "mode": "browser",
+          "profile_dir": "/Users/hariomsingh/Desktop/onelineclips/costome thumbnial/yt-studio-bot/profiles/multi/codecraft_daily/moj"
+        },
+        "sharechat": {
+          "enabled": false,
+          "mode": "browser",
+          "profile_dir": "/Users/hariomsingh/Desktop/onelineclips/costome thumbnial/yt-studio-bot/profiles/multi/codecraft_daily/sharechat"
+        },
+        "josh": {
+          "enabled": false,
+          "mode": "browser",
+          "profile_dir": "/Users/hariomsingh/Desktop/onelineclips/costome thumbnial/yt-studio-bot/profiles/multi/codecraft_daily/josh"
+        },
+        "rumble": {
+          "enabled": false,
+          "mode": "browser",
+          "profile_dir": "/Users/hariomsingh/Desktop/onelineclips/costome thumbnial/yt-studio-bot/profiles/multi/codecraft_daily/rumble"
+        },
+        "whatsapp": {
+          "enabled": false,
+          "mode": "browser",
+          "profile_dir": "/Users/hariomsingh/Desktop/onelineclips/costome thumbnial/yt-studio-bot/profiles/multi/codecraft_daily/whatsapp",
+          "channel_name": ""
+        }
+      }
     }
   }
 }

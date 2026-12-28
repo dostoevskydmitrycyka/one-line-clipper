@@ -1,5 +1,5 @@
 {
-  "active_channel_id": "scraper_2",
+  "active_channel_id": "capital_conversations",
   "queues": {
     "scraper_1": {
       "profile_id": "scraper_1",
@@ -104,25 +104,15 @@
       "name": "Podcasts & Stand-Up",
       "output_folder": "/Users/hariomsingh/Desktop/onelineclips/fin clips",
       "subfolder_per_video": false,
-      "updated_at": "2026-12-24T06:41:31",
+      "updated_at": "2026-12-28T14:13:06",
       "items": [
-        {
-          "video_id": "NvaaZtwRtIQ",
-          "url": "https://www.youtube.com/watch?v=NvaaZtwRtIQ",
-          "title": "MOST CONTROVERSIAL PODCAST🔥| Abhishek Kar on Stock Market, Billionaires, Bollywood, AI & Mysteries",
-          "timestamps": "00:04:40 - 00:05:56 राजस्थान के कुलधारा गांव से रातोंरात सब कैसे गायब हुए? 👀 | TOP: कुलधारा का अनसुलझा रहस्य\n00:08:28 - 00:09:45 गौरव तिवारी की मौत और Magic के Science बनने का सच 💡 | TOP: Magic कैसे बनता है Science\n00:14:07 - 00:15:30 Bryan Johnson की Anti-Aging रिसर्च और Breathing का असली खेल 💡 | TOP: उम्र रोकने का असली साइंस\n00:19:13 - 00:20:06 Ocean के Pressure में Submarine सेकंडों में कैसे फट जाती है? 💡 | TOP: Deep Sea का जानलेवा प्रेशर\n00:29:03 - 00:30:56 हाथ धोने की बात कहने वाले डॉक्टर को सजा क्यों मिली? 🔥 | TOP: History की सबसे बड़ी गलती\n00:39:47 - 00:41:16 Planned Obsolescence से कैसे आपकी हर चीज जल्दी खराब होती है? 💡 | TOP: Planned Obsolescence का काला सच\n00:43:42 - 00:45:09 10,000 Steps का नियम असल में किसने बनाया था? 🔥 | TOP: 10,000 Steps की Marketing चाल\n00:48:23 - 00:50:18 Breakfast और Protein के नाम पर कैसे चल रही है बड़ी गेम? 💡 | TOP: Protein Industry का असली खेल\n00:55:20 - 00:57:24 Japan की Loneliness और Mental Health के Business का कड़वा सच 🔥 | TOP: Loneliness का बड़ा Business\n01:04:06 - 01:05:55 Russia के President को UFO की तीसरी File मिलती है? 👀 | TOP: UFO Files का वायरल दावा\n01:18:24 - 01:19:28 Vatican के Banker की लाश Bridge पर क्यों लटकी मिली? 👀 | TOP: Banker of God का रहस्य\n01:52:19 - 01:53:42 Microsoft ने कैसे Mozilla और Mosaic को घुटनों पर लाया? 💡 | TOP: Tech War का सबसे बड़ा दांव\n01:57:30 - 01:59:37 बिना Degree के कैसे मिला पहला Corporate Break? 🔥 | TOP: Manipulation का खतरनाक खेल\n00:04:40 - 00:14:05 कुलधारा का श्राप, Paranormal Investigation और Science vs Magic की पूरी बहस 👀\n00:39:47 - 00:53:00 Planned Obsolescence, Subliminal Marketing और Food Industry की पोल खोल 🔥\n00:57:48 - 01:11:36 Illuminati, Secret Societies, Area 51 और Roswell का पूरा Breakdown 👀\n01:49:37 - 02:01:00 Bill Gates, Browser Wars और Epstein Files के पीछे की Dark Reality 🔥",
-          "clip_count": 17,
-          "status": "ready",
-          "generated_by": "gemini_pro:gemini",
-          "updated_at": "2026-12-24T06:37:22"
-        },
         {
           "video_id": "5OWsllLk4XY",
           "url": "https://www.youtube.com/watch?v=5OWsllLk4XY",
           "title": "Ankur Warikoo Podcast: Money, Career & Investing! Ft. Ankur Warikoo | RM Podcast",
           "timestamps": "00:18:18 - 00:19:39 Degree की जगह Skills क्यों जरूरी हैं और IIT के बाहर क्या देखें? 💡 | TOP: Degree का कड़वा सच\n00:27:49 - 00:29:14 Government Job के चक्कर में Youth अपने 5 साल क्यों बर्बाद करते हैं? 🔥 | TOP: Government Job का बड़ा Trap\n00:32:26 - 00:34:25 स्कूल में कौन से 3 subjects जरूर होने चाहिए? Communication का सच 💡 | TOP: ये 3 Subjects जरूरी हैं\n00:43:41 - 00:44:25 Salary से खर्चे निकलते हैं या dreams? कर्ज से बचने का नियम 💡 | TOP: Salary का कड़वा सच\n00:58:08 - 00:59:36 EMI की जगह SIP को mandatory क्यों मानना चाहिए? Middle Class Mindset 💡 | TOP: EMI नहीं SIP अपनाओ\n00:59:42 - 01:02:18 Luxury Weddings पर कर्ज लेना क्यों है? कोल्ड ड्रिंक और समोसे वाली शादी 😂 | TOP: शादी में कर्ज का खेल\n01:06:34 - 01:07:50 Drawing Room के सोफे पर 3x margin क्यों होता है? दिखावे का बिजनेस 👀 | TOP: दिखावे का असली Business\n01:08:36 - 01:10:46 आप 5 लोगों नहीं, 5 channels का average हैं? Algorithm का सच 🔥 | TOP: Algorithm का बड़ा सच\n01:19:29 - 01:20:16 क्या हर इंसान को Tax देना चाहिए? Direct Tax पर bold opinion 🔥 | TOP: Tax का सबसे बड़ा सच\n00:04:10 - 00:16:46 100 करोड़ के बिजनेस को Subscription Model में क्यों बदला? Web Veda Story 💡\n00:16:47 - 00:25:49 Indian Education System, Degrees vs Skills और College का असली सच 🔥\n00:34:28 - 00:44:24 Middle-Class Trap, Credit Culture और Multiple Income Streams की सच्चाई 💡\n00:44:24 - 00:52:17 Rent vs Buy Debate: 25 में घर लेना बड़ी गलती क्यों है? 💡\n00:59:42 - 01:07:50 Luxury Weddings, Social Pressure और दिखावे के Trap से कैसे निकलें? 👀\n01:07:50 - 01:20:16 Gen Z, Social Media Addiction, EMI Culture और Tax Debate 🔥",
           "clip_count": 15,
-          "status": "ready",
+          "status": "error",
           "generated_by": "gemini_pro:gemini",
           "updated_at": "2026-12-24T06:40:35"
         },
@@ -132,9 +122,259 @@
           "title": "Peyush Bansal On Startup, IPO, Business, Money & India | Lenskart | FO604 Raj Shamani",
           "timestamps": "00:00:00 - 00:01:28 Indian Malls में Foreign Brands को Priority क्यों मिलती है? 🔥 | TOP: Indian Brands का बड़ा सच\n00:04:56 - 00:06:45 Peyush Bansal ने Shark Tank India छोड़ने का असली कारण बताया 👀 | TOP: Shark Tank छोड़ने की वजह\n00:06:45 - 00:08:29 Season 1 के बाद Shark Tank के Judges Conscious क्यों हो गए? 🔥 | TOP: Show का Unfiltered सच\n00:10:52 - 00:12:49 Sanitary Pads वाले Founder को देखकर Emotional क्यों हो गए थे? 💡 | TOP: Pitch के पीछे की कहानी\n00:14:22 - 00:16:24 Shark Tank से Lenskart को Sales Spike मिला या Brand Trust? 💡 | TOP: Marketing का असली Game\n00:17:35 - 00:19:51 Interview में Candidates को Judge करने का Best Question कौन सा है? 💡 | TOP: Hiring का Secret Question\n00:21:05 - 00:22:44 Ownership Roles के लिए Pattern Recognition कैसे Check करते हैं? 💡 | TOP: Founder का Favorite Question\n00:25:56 - 00:28:01 Joint Family के Taunts से Entrepreneur की Skin Thick कैसे होती है? 😂 | TOP: Thick Skin का Secret\n00:29:27 - 00:31:34 बचपन में Chashmesh और Payush सुनकर कैसा Feel होता था? 👀 | TOP: School Days की यादें\n00:35:05 - 00:37:19 Indian Fathers अपने बच्चों के सामने Proud क्यों नहीं दिखाते? 😂 | TOP: Indian Dad का Reaction\n00:40:41 - 00:43:48 IIT Clear न होने पर सबसे Dark Phase कैसा था? 👀 | TOP: IIT Rejection का दर्द\n00:47:37 - 00:50:22 बीमार मां को Hospital में छोड़कर Canada क्यों जाना पड़ा? 👀 | TOP: Guilt और Passion की जंग\n00:51:11 - 00:53:50 Montreal में Hostel से बाहर निकलने पर क्या हुआ था? 😂 | TOP: Abroad का Survival Shock\n00:54:28 - 00:56:33 6 महीने में 20 Kg Weight Loss कैसे हो गया? 💡 | TOP: College Grind का सच\n00:58:26 - 01:00:41 College में Fan Club और Part-Time Tuition का दौर कैसा था? 😂 | TOP: Campus Fame की कहानी\n01:01:16 - 01:04:02 Microsoft Internship Reject होने के बाद Dinner Table तक कैसे पहुंचे? 💡 | TOP: Rejection से Selection तक\n01:06:35 - 01:09:01 Microsoft में Smart लोगों के बीच काम करने की Energy कैसी थी? 💡 | TOP: Culture का असली Power\n01:10:23 - 01:12:38 Employees को Salary से ऊपर Purpose से कैसे जोड़ें? 💡 | TOP: Leadership के 3 Pillars\n01:14:10 - 01:16:30 Office के बाहर Langar और Privilege Guilt का क्या कनेक्शन है? 👀 | TOP: Good Karma की आदत\n01:17:59 - 01:19:46 Crores कमाने के बाद भी Luxury Watches क्यों नहीं पहन पाते? 🔥 | TOP: Money Guilt का सच\n01:20:12 - 01:22:51 IPO और Exit के बाद Founder की Life में क्या बदलता है? 💡 | TOP: Post-IPO Reality Check\n01:24:10 - 01:26:52 Exit के बाद Risk Appetite बढ़ने के बजाय कम क्यों हो गई? 💡 | TOP: Shareholder Responsibility का भार\n01:28:48 - 01:31:34 90% Companies Scale पर Freeze क्यों हो जाती हैं? 🔥 | TOP: Growth Trap का सच\n01:32:07 - 01:34:16 Balance Sheet में Intangibles और Brand Value क्यों नहीं दिखते? 💡 | TOP: Global Brand का Gap\n01:34:46 - 01:37:33 Indian Startups में 500 Crore Exit की Obsession क्यों है? 🔥 | TOP: Exit vs Impact Debate\n01:39:05 - 01:40:54 Young Founders में Money Anxiety और Survival Pressure क्यों है? 🔥 | TOP: Money Trauma का सच\n00:04:56 - 00:17:31 Shark Tank India छोड़ने से लेकर Brand Building तक का पूरा सच 💡\n00:22:59 - 00:40:29 Joint Family, Childhood Bullying और Indian Father का Psychology 😂\n00:40:29 - 01:01:16 IIT Rejection से Montreal Hostel और College Grind तक का सफर 👀\n01:01:16 - 01:14:10 Microsoft Internship, Rejection और High-Trust Culture की Decoding 💡\n01:14:10 - 01:28:48 Privilege Guilt, IPO Money और Angel Investing रोकने की वजह 💡\n01:28:48 - 01:40:54 India से Global Consumer Brands क्यों नहीं बनते और Exit Mindset 🔥",
           "clip_count": 32,
-          "status": "ready",
+          "status": "error",
           "generated_by": "gemini_pro:gemini",
           "updated_at": "2026-12-24T06:41:31"
+        }
+      ]
+    },
+    "codecraft_daily": {
+      "profile_id": "codecraft_daily",
+      "name": "codecraft_daily",
+      "output_folder": "/Users/hariomsingh/Desktop/onelineclips/codecraft_daily clips",
+      "subfolder_per_video": false,
+      "updated_at": "2026-12-28T14:08:56",
+      "items": [
+        {
+          "video_id": "Ghu6Od2nCuA",
+          "url": "https://www.youtube.com/watch?v=Ghu6Od2nCuA",
+          "title": "Anthropic, Claude, Claude Code, AI Agents & the Future of Programming | Lex Fridman Podcast #507",
+          "timestamps": "00:04:47 - 00:05:31 Claude Writes 100% of Claude Code Codebase Now 🔥 | TOP: Wait, 100 percent AI?\n01:19:28 - 01:20:07 Anthropic Phased Out Coding Interviews For AI Workflows 💡 | TOP: Coding interviews are already dead?\n01:07:31 - 01:09:43 The Bitter Lesson Deletes AI Scaffolding And Prompts 👀 | TOP: Engineers keep deleting their own prompts\n01:10:55 - 01:12:46 Engineers Stopped Reading Code As Incidents Dropped 🔥 | TOP: Not reading diffs isn't YOLO\n00:44:17 - 00:45:57 Mumbling Voice Prompts Ship Production PRs Automatically 😂 | TOP: He shipped a feature by mumbling\n00:49:43 - 00:51:35 Non-Engineers Will Write Most Software Very Soon 🔥 | TOP: Fifty million devs can't keep up\n00:58:44 - 00:59:30 Throwing More AI Agents Rarely Fixes Coding Tasks 💡 | TOP: Ten agents won't fix one line\n00:37:14 - 00:38:33 Multiplexing Six Claude Terminals Feels Like TikTok 😂 | TOP: Agent attention fragmentation feels awful\n00:04:47 - 00:18:05 From Punch Cards To Agents: Programming Abstraction Explained 💡\n00:29:15 - 00:44:36 How AI Agents Reshape Software Engineering Workflows Daily 🔥\n00:54:52 - 01:07:01 Multi-Agent Topologies, Context Windows And Future Software Engineering 👀",
+          "clip_count": 11,
+          "status": "error",
+          "generated_by": "gemini_pro:gemini",
+          "updated_at": "2026-12-28T14:08:56"
+        }
+      ]
+    },
+    "mindful_circuit": {
+      "profile_id": "mindful_circuit",
+      "name": "mindful_circuit",
+      "output_folder": "/Users/hariomsingh/Desktop/onelineclips/mindful_circuit clips",
+      "subfolder_per_video": false,
+      "updated_at": "2026-12-28T14:08:26",
+      "items": [
+        {
+          "video_id": "9G2MRFs4vac",
+          "url": "https://www.youtube.com/watch?v=9G2MRFs4vac",
+          "title": "Unlearn Negative Thoughts & Behaviors Patterns | Dr. Alok Kanojia (Healthy Gamer)",
+          "timestamps": "00:59:22 - 01:01:16 Why One Cruel Comment Outweighs A Thousand Compliments 👀 | TOP: One insult ruins everything\n00:23:15 - 00:25:42 Why Flirting Feels Awkward When We Crave Certainty 😂 | TOP: Mixed signals aren't always bad\n00:09:22 - 00:11:27 How Therapy Speak Gets Hijacked To Control People 🔥 | TOP: Boundaries aren't control levers\n00:21:14 - 00:22:42 Why Expressing Embarrassment Makes You Safer To Be Around 💡 | TOP: Relentless confidence can backfire\n00:27:22 - 00:29:38 How Social Media Arousal Warps Dating And Risk 💡 | TOP: Your brain predicts worst-case\n00:46:58 - 00:56:39 Peeling Back Ego To Find What You Actually Want 💡 | TOP: Stop chasing borrowed goals\n00:30:39 - 00:39:57 How To Build Real Distress Tolerance Without Suppressing Feelings 💡 | TOP: Emotions are signals, commands\n01:02:45 - 01:11:44 Defusing Precision Criticism And Observing Your Own Mind 🔥 | TOP: Separate self from thoughts",
+          "clip_count": 8,
+          "status": "error",
+          "generated_by": "gemini_pro:gemini",
+          "updated_at": "2026-12-28T14:08:26"
+        }
+      ]
+    },
+    "the_forgotten_files": {
+      "profile_id": "the_forgotten_files",
+      "name": "the_forgotten_files",
+      "output_folder": "/Users/hariomsingh/Desktop/onelineclips/the_forgotten_files clips",
+      "subfolder_per_video": false,
+      "updated_at": "2026-12-28T14:33:05",
+      "items": [
+        {
+          "video_id": "rZDzVdU_13g",
+          "url": "https://www.youtube.com/watch?v=rZDzVdU_13g",
+          "title": "Top 25 Cryptic & Disturbing Mysteries from 2020 | Solved & Unsolved Cases Compilation",
+          "timestamps": "00:01:53 - 00:03:26 Why Did Siberian Hikers Collapse Bleeding Without Warning? 👀 | TOP: Bleeding in the snow\n01:06:18 - 01:08:34 The Unanswered Questions Behind Sam Cooke's Final Night 🔥 | TOP: A motel shooting mystery\n00:27:57 - 00:29:48 A Travel Vlog Hidden Clue Inside Toxic Waters 🔥 | TOP: Spot the suitcase underwater\n00:54:10 - 00:56:35 Decades-Old Remains Discovered Inside a Harlem Closet 👀 | TOP: Not a Halloween prop\n00:39:25 - 00:41:07 Unidentified Faces Inside a Serial Killer's Photo Albums 👀 | TOP: Who are these people?\n01:13:06 - 01:15:43 How a Floppy Disk Ended a Seventeen-Year Hunt 💡 | TOP: Tech tripped him up\n00:30:16 - 00:38:55 Rumors, Silence, and Theories Around the Nanjing Case 👀 | TOP: Region-locked and disputed\n01:16:42 - 01:23:22 Camp Scott and the Unsolved Oklahoma Murders 👀 | TOP: A warning left behind\n00:06:11 - 00:12:25 One Attorney, Two Mysteries, Sixteen Hundred Miles Apart 👀 | TOP: A decade-long DNA match\n00:12:47 - 00:18:53 Notebooks and Rituals Behind the Burari Household Tragedy 🔥 | TOP: Neighbours knew nothing",
+          "clip_count": 10,
+          "status": "error",
+          "generated_by": "gemini_pro:gemini",
+          "updated_at": "2026-12-28T14:33:05"
+        }
+      ]
+    },
+    "the_growth_ledger": {
+      "profile_id": "the_growth_ledger",
+      "name": "the_growth_ledger",
+      "output_folder": "/Users/hariomsingh/Desktop/onelineclips/the_growth_ledger clips",
+      "subfolder_per_video": false,
+      "updated_at": "2026-12-28T14:06:29",
+      "items": [
+        {
+          "video_id": "oVPXgRs0IdI",
+          "url": "https://www.youtube.com/watch?v=oVPXgRs0IdI",
+          "title": "The Most Valuable Sales Training You’ll Ever Watch - $100M Sales Team",
+          "timestamps": "00:37:37 - 00:39:05 Why Saying It Is Expensive Boosts High-Ticket Sales 👀 | TOP: Silence Closes High-Ticket Deals\n00:05:45 - 00:07:09 Why Top 0.01% Founders Reject Normal Life 🔥 | TOP: Normal Life Kills Outliers\n00:10:53 - 00:12:25 How A Sales Script Unlocked My First Leverage 💡 | TOP: Scripts Unlock Real Leverage\n00:55:25 - 00:56:37 Why Asking Questions Beats Arguing Objections 💡 | TOP: Statements Lose Objections\n00:30:15 - 00:31:22 Cutting Sales Scripts Doubles Rep Revenue Capacity 👀 | TOP: Shorter Scripts Close More\n00:17:46 - 00:19:03 How Pre-Call Videos Double Sales Rep Efficiency 💡 | TOP: Educate Before The Call\n00:45:17 - 00:55:25 Five Universal Closes That Handle Almost Any Objection 🔥\n00:31:22 - 00:40:27 Complete Discovery Pitch And Tonality Sales Playbook 💡",
+          "clip_count": 8,
+          "status": "error",
+          "generated_by": "gemini_pro:gemini",
+          "updated_at": "2026-12-28T14:05:50"
+        },
+        {
+          "video_id": "StVqS0jD7Ls",
+          "url": "https://www.youtube.com/watch?v=StVqS0jD7Ls",
+          "title": "The Ultimate Sales Training for 2026 [Full Course]",
+          "timestamps": "00:03:20 - 00:04:22 Responding to Leads in 60 Seconds Can 4X Sales 👀 | TOP: 60 seconds changes everything\n00:00:00 - 00:01:40 Why Selling Seven Days a Week Boosts Revenue 29% 💡 | TOP: Most teams skip weekends\n00:11:48 - 00:13:57 Feed Best Leads to Top Closers and Cut Waste 🔥 | TOP: Stop round-robin lead routing\n00:26:00 - 00:27:47 Your Best Closer Usually Makes a Terrible Sales Manager 🔥 | TOP: Killers rarely manage well\n00:42:13 - 00:43:48 Mentioning a Competitor Doubles Outbound Response Rates 💡 | TOP: Name their biggest rival\n00:49:00 - 00:50:00 How a Mini Trampoline Saved My Sales Energy 😂 | TOP: Hard to frown jumping\n00:00:00 - 00:08:06 Speed to Lead and Weekend Scheduling Multipliers 💡 | TOP: Fix outside the call\n00:20:01 - 00:32:08 Daily Huddles, Roleplay and Game Tape Reviews 🔥 | TOP: Train teams like athletes",
+          "clip_count": 8,
+          "status": "error",
+          "generated_by": "gemini_pro:gemini",
+          "updated_at": "2026-12-28T14:06:29"
+        }
+      ]
+    },
+    "unfiltered_journal": {
+      "profile_id": "unfiltered_journal",
+      "name": "unfiltered_journal",
+      "output_folder": "/Users/hariomsingh/Desktop/onelineclips/unfiltered_journal clips",
+      "subfolder_per_video": false,
+      "updated_at": "2026-12-28T12:17:31",
+      "items": [
+        {
+          "video_id": "nDLb8_wgX50",
+          "url": "https://www.youtube.com/watch?v=nDLb8_wgX50",
+          "title": "How to Build Immense Inner Strength | David Goggins",
+          "timestamps": "00:46:14 - 00:49:10 Why Doing Things You Hate Actually Grows Your Brain 🔥 | TOP: No ice bath hacks\n01:23:50 - 01:26:44 How I Overcame My Stutter Without Fake Balance 🔥 | TOP: Something always has to give\n00:10:25 - 00:12:56 What Studying With ADHD Really Looks Like Behind Closed Doors 💡 | TOP: Every single page hurts\n01:19:33 - 01:21:47 Why Waiting For The Right Time Keeps You Stuck 💡 | TOP: Stop watching the clock\n00:37:21 - 00:39:33 What Happens When Doubt Talks Loudest During Hard Tests 👀 | TOP: That voice never leaves\n00:46:09 - 00:59:08 Willpower Isn't A Trait You're Born With, Here's The Proof 💡\n01:09:55 - 01:26:44 From Rock Bottom Habits To Real Self-Trust Without Sugarcoating 🔥\n00:08:19 - 00:20:37 Rewiring Focus When Nothing In Life Comes Naturally To You 👀",
+          "clip_count": 8,
+          "status": "clipped",
+          "generated_by": "gemini_pro:gemini",
+          "updated_at": "2026-12-28T12:16:52"
+        },
+        {
+          "video_id": "BgeNDG5jD60",
+          "url": "https://www.youtube.com/watch?v=BgeNDG5jD60",
+          "title": "Why People Ignore You: The Communication Mistakes You Need To Fix | Vinh Giang | FO588 Raj Shamani",
+          "timestamps": "00:48:46 - 00:51:45 Why Being Great at Your Job Still Gets You Passed Over 🔥 | TOP: Your work won't save you\n00:30:17 - 00:33:15 When Your Confidence Depends on a Party Trick You Can't Keep Up 🔥 | TOP: I panicked over a backpack\n01:15:01 - 01:17:55 Why Most Men Wait Until It's Too Late to Say I Love You 👀 | TOP: That walk changed my friendships\n00:14:31 - 00:17:24 The Uncomfortable Five-Minute Recording That Exposes How You Actually Sound 💡 | TOP: Wait a full day first\n00:33:34 - 00:35:46 Pretending You Know What You're Doing Just to Feel Included 😂 | TOP: Three chords and a bluff\n00:07:07 - 00:08:59 Hiding in a School Bathroom Because You Don't Understand the Room 🔥 | TOP: Before self-awareness comes belief\n00:40:36 - 00:54:40 Learning to Take Up Space With Your Voice Without Faking Who You Are 💡\n00:54:52 - 01:09:34 Posture, Presence, and the Quiet Cost of Playing Small in Every Room 👀\n00:30:17 - 00:40:20 Moving From Attention-Seeking Tricks to Real Influence and Self-Trust 🔥\n00:05:43 - 00:14:10 From Feeling Invisible as an Outsider to Treating Presence as a Skill 🔥",
+          "clip_count": 10,
+          "status": "clipped",
+          "generated_by": "gemini_pro:gemini",
+          "updated_at": "2026-12-28T12:17:31"
+        }
+      ]
+    },
+    "the_inner_path": {
+      "profile_id": "the_inner_path",
+      "name": "the_inner_path",
+      "output_folder": "/Users/hariomsingh/Desktop/onelineclips/the_inner_path clips",
+      "subfolder_per_video": false,
+      "updated_at": "2026-12-28T14:05:36",
+      "items": [
+        {
+          "video_id": "EfLQK0I1wtI",
+          "url": "https://www.youtube.com/watch?v=EfLQK0I1wtI",
+          "title": "#1076 Ekantik Vartalaap & Darshan/ 28-10-2025/ Shri Hit Premanand Govind Sharan Ji Maharaj",
+          "timestamps": "00:02:45 - 00:04:25 Overthinking Aur Negative Soch Ko Kaise Rokein Naam Jap Se 💡 | TOP: Dimag Shant Kaise Hoga?\n00:03:59 - 00:05:51 Sachchi Namrata Kya Hoti Hai Jab Sab Kuch Malik Ka Ho 🔥 | TOP: Guru Kripa Ka Rahasya\n00:39:46 - 00:40:38 Kya Sirf Naam Jap Se Pooja Aur Tirth Ka Fal Milta Hai 💡 | TOP: Aalas Mein Bhi Bhakti\n00:05:48 - 00:07:00 Maharaj Ji Ki Karuna Mein Kinhein Milegi Sharan Aur Gati 🔥 | TOP: Kaun Hoga Us List Mein?\n00:17:09 - 00:18:45 Sharnagati Ke Baad Paap Ke Dar Se Kaise Bachein Sadhak 💡 | TOP: Guru Ko Kasht Na Ho\n00:38:18 - 00:39:50 Shridhar Baba Ki Bhajan-Anandi Seva Aur Santon Ki Mahima 👀 | TOP: Ek Mahan Sant Ki Katha\n00:37:32 - 00:38:21 Grihasthi Mein Rehkar Paramdham Aur Moksha Kaise Prapt Karein 💡 | TOP: Kalyug Ka Saral Marg\n00:09:51 - 00:15:02 Punya Aur Bhagwat Prapti Mein Kya Antar Hai Paropkar Ke Saath 👀 | TOP: Sirf Punya Kafi Hai?\n00:22:14 - 00:27:43 Bhakti Ke Seedhi Aur Kripa Ke Lift Marg Ki Sachchi Pehchan 🔥 | TOP: Bina Shram Kaise Paayein?\n00:40:34 - 00:48:49 Anyay Ke Khilaf Bolna Gau Seva Aur Dham Upasana Ka Marg 💡 | TOP: Kab Chup Nahi Rehna",
+          "clip_count": 10,
+          "status": "error",
+          "generated_by": "gemini_pro:gemini",
+          "updated_at": "2026-12-28T14:04:54"
+        },
+        {
+          "video_id": "ZOxaISWAswc",
+          "url": "https://www.youtube.com/watch?v=ZOxaISWAswc",
+          "title": "Day - 7 | Shrimad Bhagwat Katha Live With Pujya Shri Indresh Ji - Khatu Shyam Ji R.J 2026",
+          "timestamps": "00:53:29 - 00:55:21 Jagannath Bhakt Ki Katha Se Samjhiye Nishwarth Bhakti Ka Sach 🔥 | TOP: Dukh Mein Kaun Chalta Saath?\n00:43:28 - 00:45:19 Ringus Se Paidalkar Aane Walon Mein Kiski Pratiksha Karte Hain Shyam 🔥 | TOP: Bina Maange Kaun Aata Hai?\n00:47:20 - 00:50:19 Sharnagati Ke Liye Yeh Do Chaupaiyan Kyun Hain Sabse Gehri 💡 | TOP: Apni Ichha Chhod Sako Kya?\n00:31:00 - 00:32:52 Mandir Mein Jakar Rone Aur Maangne Ki Aadat Kyun Badalni Chahiye 💡 | TOP: Aansoo Pochh Kar Jaaiye Darbar\n01:03:09 - 01:06:05 Bhagwan Shabd Ka Asli Arth Aur Chhah Bhaga Ka Rahasya 👀 | TOP: Kya Aapko Bhagwan Ka Arth?\n01:23:35 - 01:25:05 Jab Mann Mein Aham Aaye To Vani Aur Shravan Dono Rukte 💡 | TOP: Bolne Sunne Ka Asli Adhikar\n00:24:15 - 00:26:49 Khatu Shyam Ji Ke Baal Swaroop Aur Shaligram Bhav Ki Samajh 👀 | TOP: Baba Ya Chhote Lala Ji?\n00:30:47 - 00:46:24 Kumbhandas Ji Ke Prasang Se Nishwarth Prem Aur Vairagya Ki Seekh 🔥 | TOP: Maangne Se Kya Chhoot Jata?\n00:56:15 - 01:03:05 Ekadashi Vrat Ki Maryada, Prasad Buddhi Aur Jagannath Mahaprasad Ka Tatva 💡 | TOP: Vrat Mein Kya Hai Sahi?\n01:06:30 - 01:14:05 Raas Panchadhyayi Ka Sandesh Aur Ashtabharya Ke Peeche Chhupa Gyan 👀 | TOP: Raas Leela Ka Asli Bhav\n02:24:28 - 02:30:10 Satsang Ke Bina Roop Aur Sambhal Kyun Nahi Rehta, Yaduvansh Seekh 💡 | TOP: Satsang Kyun Chhootna Nahi Chahiye",
+          "clip_count": 11,
+          "status": "error",
+          "generated_by": "gemini_pro:gemini",
+          "updated_at": "2026-12-28T14:05:36"
+        }
+      ]
+    },
+    "the_deep_inquiry": {
+      "profile_id": "the_deep_inquiry",
+      "name": "the_deep_inquiry",
+      "output_folder": "/Users/hariomsingh/Desktop/onelineclips/the_deep_inquiry clips",
+      "subfolder_per_video": false,
+      "updated_at": "2026-12-28T14:04:28",
+      "items": [
+        {
+          "video_id": "KyfUysrNaco",
+          "url": "https://www.youtube.com/watch?v=KyfUysrNaco",
+          "title": "44 Harsh Truths About The Game Of Life - Naval Ravikant (4K)",
+          "timestamps": "00:53:04 - 00:55:31 Why Modern Media Turns Global Crises Into Mind Viruses 🔥 | TOP: Are you infected right now?\n00:29:46 - 00:32:21 Why Pride Traps Smart People In Local Maxima 🔥 | TOP: The cost of being right\n00:10:47 - 00:13:06 When Does Updating Your Beliefs Become Hypocrisy Instead Of Growth? 👀 | TOP: Error correction or cowardice?\n01:07:46 - 01:10:17 Would You Choose A Bliss Machine Over Meaningful Surprise? 💡 | TOP: Bliss without friction feels empty\n00:58:44 - 01:00:42 Why Life Decisions Depend On Iterations More Than Time 👀 | TOP: How many shots first?\n00:27:10 - 00:29:45 Is Loving Someone More Exhilarating Than Being Loved Back? 💡 | TOP: Receiving love can feel constraining\n00:00:00 - 00:07:44 Can Dissatisfaction Ever Produce Lasting Happiness Or Real Success? 💡\n00:34:48 - 00:43:40 Does Unapologetic Self-Prioritization Destroy Relationships Or Create Real Freedom? 🔥\n00:14:35 - 00:20:10 Why Status Games Trap Us While Wealth Creation Scales 💡\n00:21:02 - 00:27:11 Is Self-Esteem Built Through Sacrifice Or Game-Theoretic Virtue? 💡\n00:44:22 - 00:50:22 How Do You Escape Competition By Productizing Your Own Mind? 👀",
+          "clip_count": 11,
+          "status": "error",
+          "generated_by": "gemini_pro:gemini",
+          "updated_at": "2026-12-28T14:04:28"
+        }
+      ]
+    },
+    "the_laugh_archive": {
+      "profile_id": "the_laugh_archive",
+      "name": "the_laugh_archive",
+      "output_folder": "/Users/hariomsingh/Desktop/onelineclips/the_laugh_archive clips",
+      "subfolder_per_video": false,
+      "updated_at": "2026-12-28T14:04:11",
+      "items": [
+        {
+          "video_id": "hzDZsuKG6R8",
+          "url": "https://www.youtube.com/watch?v=hzDZsuKG6R8",
+          "title": "Chhoti Soch | Standup Comedy Special by Shubham Pujari",
+          "timestamps": "00:34:35 - 00:36:02 Begging the Bartender for Sugar and Gulab Jamun in Beer 😂 | TOP: Please ruin this beer\n00:22:45 - 00:25:48 Misunderstanding Blonde as a Job Title at a Club 😂 | TOP: Wait, that's a profession?\n00:54:40 - 00:55:40 Turning a First Time Moment Into a Medical Scare 🔥 | TOP: Wrong kind of excitement\n00:47:00 - 00:49:45 Why Deep-Voiced Guys Get Away With Everything 💡 | TOP: Whispering in bass mode\n00:15:48 - 00:17:14 The Fight Hack That Confuses Your Partner Every Time 💡 | TOP: Stop making a scene\n00:19:26 - 00:20:58 Crowd Work Checks How Long Small Towns Survive 😂 | TOP: Open-mindedness diploma\n00:57:15 - 00:59:55 Downloading a Period Tracker App to Win Arguments 👀 | TOP: Science vs mood swings\n01:21:18 - 01:23:57 Asking One Bold Question During Day-One POSH Training 🔥 | TOP: Any other doubts?\n00:36:00 - 00:45:36 A Clubbing Night spirals From Coconuts to Phenyl 😂\n00:05:05 - 00:10:00 College Green Flags, Fruit Budgets and Grandpa's Surprise 👀",
+          "clip_count": 10,
+          "status": "error",
+          "generated_by": "gemini_pro:gemini",
+          "updated_at": "2026-12-28T14:03:38"
+        },
+        {
+          "video_id": "P6LkCNRLwCI",
+          "url": "https://www.youtube.com/watch?v=P6LkCNRLwCI",
+          "title": "Dr. Panjwani | Stand Up Comedy Special by Chirag Panjwani",
+          "timestamps": "00:25:51 - 00:26:54 How His Mom Negotiated a 91% Kidnapping Ransom Discount 😂 | TOP: 91% off a hostage\n00:34:56 - 00:36:05 Why His Dad Hired an Ambulance Driver for School Runs 😂 | TOP: Zero red lights today\n01:17:04 - 01:19:07 One Slap Saved Their Family From a Saree Shop Disaster 👀 | TOP: Justice in the saree aisle\n00:07:56 - 00:09:18 The Surgeon Dad Photo Album That Ended School Bullying 😂 | TOP: Never open that laptop\n00:13:12 - 00:14:42 Googling Symptoms vs ChatGPT Treating You Like Royalty 💡 | TOP: Leg pain means pregnancy\n00:09:16 - 00:10:22 College Friends Wanted Free Consultations From His Gynecologist Mom 🔥 | TOP: Off-season clinic hours\n00:33:13 - 00:34:57 Summer Methi Debates and Hospital Kitchen Hiring Fails 💡 | TOP: Solid or liquid today\n00:10:37 - 00:11:27 A B-Minus Craft Grade Triggered Full Surgery Trash Talk 🔥 | TOP: Neatness is relative\n00:21:29 - 00:29:47 The Kidnapping Saga Where the Hostage Out-Broke the Villains 😂\n00:05:55 - 00:12:20 Growing Up With Surgeon Parents Who Treated Everything Like an ER 😂",
+          "clip_count": 10,
+          "status": "error",
+          "generated_by": "gemini_pro:gemini",
+          "updated_at": "2026-12-28T14:04:11"
+        }
+      ]
+    },
+    "the_money_perspective": {
+      "profile_id": "the_money_perspective",
+      "name": "the_money_perspective",
+      "output_folder": "/Users/hariomsingh/Desktop/onelineclips/the_money_perspective clips",
+      "subfolder_per_video": false,
+      "updated_at": "2026-12-28T14:03:07",
+      "items": [
+        {
+          "video_id": "1f2blKai7HA",
+          "url": "https://www.youtube.com/watch?v=1f2blKai7HA",
+          "title": "Class 1: “What’s Happened to Income & Wealth” by UC Berkeley Professor Reich",
+          "timestamps": "00:36:55 - 00:37:51 How Billionaires Borrow Against Stock Instead Of Cashing Out 💡 | TOP: Do billionaires actually take salaries?\n00:48:21 - 00:49:15 Why Averages Mislead Us In Money And Wage Data 👀 | TOP: Shaq makes us both average\n00:59:18 - 01:00:04 Why Fewer Young Adults Out-Earn Their Parents Today 👀 | TOP: Will your kids earn more?\n00:21:08 - 00:21:58 Real Hourly Wages Barely Moved After Adjusting For Inflation 💡 | TOP: Did pay really stay flat?\n00:55:51 - 00:57:40 What The Data Says About Climbing Income Ladders 🔥 | TOP: Is hard work still enough?\n00:34:17 - 00:36:47 Income Is A Flow While Wealth Compounds Assets 💡 | TOP: How does wealth create income?\n01:12:00 - 01:23:11 What A $1,000 Game Reveals About Fairness And Markets 🔥 | TOP: Would you reject free money?\n01:00:00 - 01:11:40 Should Society Care If Everyone Gets Slightly Richer 🔥 | TOP: Is inequality ever harmless?\n00:17:14 - 00:34:12 When Productivity Outpaced Wages And Reshaped Modern Economies 💡 | TOP: Where did the growth go?",
+          "clip_count": 9,
+          "status": "error",
+          "generated_by": "gemini_pro:gemini",
+          "updated_at": "2026-12-28T14:01:55"
+        },
+        {
+          "video_id": "iD2sPL7k98c",
+          "url": "https://www.youtube.com/watch?v=iD2sPL7k98c",
+          "title": "Gary's Economics: I Made Millions Betting You Would Stay Poor... Here's How We Fix That",
+          "timestamps": "00:32:58 - 00:34:22 Why Billionaires Buy Up Homes And Squeeze Out The Middle Class 💡 | TOP: Can you spend £1m weekly?\n00:36:14 - 00:37:54 Why Stock Markets Boom While Average Living Standards Still Fall 👀 | TOP: Why are markets at highs?\n00:57:34 - 00:58:58 Why The Myth Of Meritocracy Hurts Working-Class Men Today 🔥 | TOP: Is meritocracy just a myth?\n00:28:12 - 00:29:54 How Bankers Laughed Off Taxes After The 2008 Crash 👀 | TOP: Who really won after 2008?\n00:47:08 - 00:49:15 Why Finance Pays More Than Government And Warps Economic Advice 💡 | TOP: Why did economists miss rates?\n00:24:37 - 00:26:14 Why Chasing More Money Fails To Make People Happy 😂 | TOP: Can extreme wealth buy happiness?\n00:34:54 - 00:43:36 US Growth, Wealth Taxes, And Why Voters Back Populism 🔥\n00:46:49 - 00:54:26 Inside Trading Floors And Parliament: Incentives, Status, And Policy 💡\n00:28:12 - 00:34:56 From 2008 To Asset Inflation: How Inequality Reshapes Economies 👀",
+          "clip_count": 9,
+          "status": "error",
+          "generated_by": "gemini_pro:gemini",
+          "updated_at": "2026-12-28T14:02:30"
+        },
+        {
+          "video_id": "vZQQbTPFUrc",
+          "url": "https://www.youtube.com/watch?v=vZQQbTPFUrc",
+          "title": "How To Get Filthy Rich with Gary Stevenson | A Country Divided by Wealth | Full Documentary",
+          "timestamps": "00:05:25 - 00:06:16 Why 56 Britons Own as Much as 27 Million People 👀 | TOP: Who owns Britain's wealth?\n00:10:35 - 00:12:07 Why Hard Work No Longer Guarantees a Middle-Class Life 💡 | TOP: Are working families falling behind?\n00:28:41 - 00:30:50 Should Half of Americans Pay Zero Federal Income Tax? 🔥 | TOP: Who really pays the tax?\n00:26:55 - 00:28:20 How a 2% Wealth Tax Could Fund Public Services 💡 | TOP: Can passive income be taxed?\n00:42:44 - 00:43:42 Why Trickle-Down Economics Struggles With Housing Affordability 💡 | TOP: Does wealth actually trickle down?\n00:19:36 - 00:20:16 How University Tuition Debt Exploded From £3,000 to £53,000 👀 | TOP: Is university still worth it?\n00:50:35 - 00:56:25 Wealth Tax vs Land Value Tax: A Fierce Debate 🔥 | TOP: Would a wealth tax backfire?\n00:36:01 - 00:42:44 An Aristocrat Defends Inherited Land Against a Wealth Tax 🔥 | TOP: Should inherited estates stay untaxed?\n00:44:10 - 00:49:10 Why Ambulance Workers Are Living in Vans in Bristol 💡 | TOP: When full-time work fails housing",
+          "clip_count": 9,
+          "status": "error",
+          "generated_by": "gemini_pro:gemini",
+          "updated_at": "2026-12-28T14:03:07"
+        }
+      ]
+    },
+    "capital_conversations": {
+      "profile_id": "capital_conversations",
+      "name": "capital_conversations",
+      "output_folder": "/Users/hariomsingh/Desktop/onelineclips/capital_conversations clips",
+      "subfolder_per_video": false,
+      "updated_at": "2026-12-28T14:01:07",
+      "items": [
+        {
+          "video_id": "iuyy1bIgR1s",
+          "url": "https://www.youtube.com/watch?v=iuyy1bIgR1s",
+          "title": "Ep# 14 | WTF is Happening with EV? Nikhil ft. Founders of Reva, Ather, Blusmart, and Ossus",
+          "timestamps": "00:15:30 - 00:18:12 BluSmart ka SPV loan aur 40% depreciation model kaise kaam karta? 💡 | TOP: Fleet financing ka asli secret\n01:15:30 - 01:18:04 Reva launch se pehle EV subsidies kaise khatam ho gaye the? 🔥 | TOP: 2001 ka brutal policy shock\n00:56:25 - 00:58:42 Green hydrogen ka hidden water cost koi kyun nahi batata? 👀 | TOP: 1 kg hydrogen, 30L water\n00:05:13 - 00:07:56 Manufacturing crash ke baad solar exits kaise mile founders ko? 😂 | TOP: Shutdown ke baad bada comeback\n00:38:27 - 00:40:53 Coal power se chalne wali EV bhi petrol se better kyun? 💡 | TOP: Efficiency math beats grid myths\n00:09:50 - 00:26:16 BluSmart energy infra, SPV financing aur 440 crore ARR economics 💡\n01:09:50 - 01:28:53 Reva se Sun Mobility tak battery swapping aur Ather debate 🔥\n00:47:30 - 01:06:32 Bio-hydrogen startup journey, water math aur commercial realities 👀",
+          "clip_count": 8,
+          "status": "error",
+          "generated_by": "gemini_pro:gemini",
+          "updated_at": "2026-12-28T14:01:07"
         }
       ]
     }

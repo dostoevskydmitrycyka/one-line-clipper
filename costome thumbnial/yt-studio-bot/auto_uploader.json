@@ -1,5 +1,5 @@
 {
-  "enabled": true,
+  "enabled": false,
   "min_files": 3,
   "poll_interval_seconds": 20,
   "settle_seconds": 8,
